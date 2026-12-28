@@ -1,14 +1,13 @@
 """
 generate_final_figures.py
 =========================
-Generates the publication-grade figures for the MathOnco Final Tables & Figures artifact:
-  - Figure 2: Multi-Agent Pharmacokinetic Trajectories
-  - Figure 3: Vascular Normalization and Krogh Radial Oxygen Diffusion Shift (2 panels)
-  - Figure 4: Hematological Toxicity and Absolute Neutrophil Count Dynamics (Provencio N=65)
-  - Figure 5: Macroscopic Tumor Volume Trajectories and RECIST 1.1 Waterfall Plot (2 panels)
-  - Figure 6: Kaplan-Meier Progression-Free Survival (PFS) (156-week horizon)
+purpose is in the name
+  - Figure 2: Multi-Agent PK Trajectories
+  - Figure 3: Vascular Normalization and Krogh Radial Oxygen Diffusion Shift
+  - Figure 4: Toxicity and Neutrophil Counts
+  - Figure 5: Macroscopic Tumor Volume Trajectories and RECIST Waterfall Plot
+  - Figure 6: Kaplan-Meier PFS
 
-Saves all figures directly into the conversation artifact directory.
 """
 
 import os
@@ -19,7 +18,6 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.gridspec import GridSpec
 
-# Import existing model architecture from src.phase4_crt_cisplatin_clinical_model
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if REPO_ROOT not in sys.path:
     sys.path.insert(0, REPO_ROOT)
@@ -42,7 +40,6 @@ REV_FIG_DIR = FIGURES_DIR
 os.makedirs(RESULTS_DIR, exist_ok=True)
 os.makedirs(FIGURES_DIR, exist_ok=True)
 
-# Set global publication styling
 plt.rcParams['font.sans-serif'] = ['Arial', 'Helvetica', 'DejaVu Sans', 'Liberation Sans']
 plt.rcParams['font.family'] = 'sans-serif'
 plt.rcParams['axes.edgecolor'] = '#333333'
@@ -50,9 +47,8 @@ plt.rcParams['axes.linewidth'] = 1.0
 
 
 def generate_all_final_figures():
-    print("[1/6] Simulating single-patient regimens (dt=0.05 h, pk_dt=0.1 h) and N=65 cohort...", flush=True)
     params_default = Phase4CRTCisplatinParams()
-    params_single = params_default  # Consistent unified parameters (u1=1.0, alpha_H=0.045, beta_H=0.0017)
+    params_single = params_default  # consistent parameters (u1=1.0, alpha_H=0.045, beta_H=0.0017)
     horizon_weeks = 26.0
     horizon_hours = horizon_weeks * 168.0
 
@@ -78,18 +74,16 @@ def generate_all_final_figures():
         dt=0.05, pk_sample_dt=0.1, compute_subpopulations=False,
     )
 
-    # 2. Virtual cohort simulation (N=65, continuous multivariate IIV, continuous ODE through Wk 52)
+    # 2. VPC (N=65, continuous multivariate IIV, continuous ODE through Wk 52)
     cohort = simulate_provencio_virtual_cohort(
         n_patients=65,
         seed=42,
         horizon_weeks=156.0,
     )
-    print("Simulation completed successfully. Generating figures...", flush=True)
 
     # =========================================================================
-    # FIGURE 2: Multi-Agent Pharmacokinetic Trajectories (Fine-Grid dt=0.1 h)
+    # FIGURE 2: Two Drug PK (dt=0.1 h)
     # =========================================================================
-    print("[2/6] Creating Figure 2: Multi-Agent Pharmacokinetic Trajectories...", flush=True)
     fig2 = plt.figure(figsize=(14, 8.8), dpi=300)
     gs2 = GridSpec(2, 2, height_ratios=[1.35, 1.0], hspace=0.38, wspace=0.30)
 
@@ -108,11 +102,10 @@ def generate_all_final_figures():
     c_vrb = "#d35400"
     c_cis = "#6c3483"
 
-    # Shading treatment windows
     ax2_top.axvspan(0.0, 6.0, color="#f39c12", alpha=0.10, label="Induction (Wks 0-6)")
     ax2_top.axvspan(6.0, 12.5, color="#2980b9", alpha=0.10, label="Concurrent CRT (Wks 6-12.5)")
 
-    # Vinorelbine trajectory (left axis — DYNAMIC AUTO-SCALING)
+    # Vinorelbine
     l1, = ax2_top.plot(tw_sub, cp_sub, color=c_vrb, lw=1.6, antialiased=True,
                        label="Oral Vinorelbine $C_{vrb}(t)$ [ng/mL] (3-Cpt, $\\Delta t=0.1$ h)")
     ax2_top.set_ylabel("Oral Vinorelbine Plasma Conc. (ng/mL)", fontsize=10.5, fontweight="bold", color=c_vrb)
@@ -121,7 +114,7 @@ def generate_all_final_figures():
     ax2_top.set_ylim(0.0, vrb_ymax)
     ax2_top.grid(True, ls=":", alpha=0.4)
 
-    # Cisplatin trajectory (right axis — DYNAMIC AUTO-SCALING)
+    # Cisplatin
     ax2_r = ax2_top.twinx()
     l2, = ax2_r.plot(tw_sub, ccis_sub, color=c_cis, lw=1.8, ls="-", alpha=0.90, antialiased=True,
                      label="IV Cisplatin $C_{cis}(t)$ [mg/L] (2-Cpt Pulsed Bolus, $\\Delta t=0.1$ h)")
@@ -135,7 +128,7 @@ def generate_all_final_figures():
     ax2_top.set_xlim(0.0, 13.0)
     ax2_top.legend([l1, l2], [str(l1.get_label()), str(l2.get_label())], loc="upper right", fontsize=8.8, framealpha=0.92)
 
-    # Lower Left Panel: 0-24 h IV Cisplatin Bolus Exponential Decay Zoom
+    # Lower Left Panel
     ax2_bl = fig2.add_subplot(gs2[1, 0])
     mask_24h = pk_t_h <= 24.0
     ax2_bl.plot(pk_t_h[mask_24h], pk_cis[mask_24h], color=c_cis, lw=2.5, antialiased=True,
@@ -149,7 +142,7 @@ def generate_all_final_figures():
     ax2_bl.grid(True, ls=":", alpha=0.4)
     ax2_bl.legend(loc="upper right", fontsize=8.5, framealpha=0.92)
 
-    # Lower Right Panel: Induction -> CRT Transition Zoom (Days 35-52.5, fine grid)
+    # Lower Right Panel
     ax2_br = fig2.add_subplot(gs2[1, 1])
     mask_zoom = (pk_t_w >= 5.0) & (pk_t_w <= 7.5)
     tw_days = pk_t_w[mask_zoom] * 7.0
@@ -181,21 +174,19 @@ def generate_all_final_figures():
     fig2.savefig(fig2_base + "_EDIT1.jpg", dpi=300, bbox_inches="tight")
     fig2.savefig(os.path.join(REV_FIG_DIR, "figure2_multi_agent_pk_trajectories.png"), dpi=300, bbox_inches="tight")
     plt.close(fig2)
-    print("Figure 2 saved successfully.", flush=True)
 
     # =========================================================================
-    # FIGURE 3: Vascular Normalization and Krogh Radial Oxygen Diffusion Shift
+    # FIGURE 3: Krogh Oxygen Cylinder Graph
     # =========================================================================
-    print("[3/6] Creating Figure 3: Vascular Normalization and Krogh Oxygen Profile...", flush=True)
     fig3, axes3 = plt.subplots(1, 2, figsize=(15, 6.5), dpi=300)
     plt.subplots_adjust(wspace=0.28)
 
     t_w = res_provencio.time_weeks
-    phi_thresh = 0.50  # Unified mechanistic threshold aligned with legend & results_summary.json
+    phi_thresh = 0.50  
     mask_rt_sp = (t_w >= 6.0) & (t_w <= 12.5)
     phi_rt_achieved = float(np.mean(res_provencio.Phi_norm[mask_rt_sp]))
 
-    # Panel A: TSP-1 Induction and Normalization Index Plateau
+    # Induction 
     ax3_a = axes3[0]
     ax3_a.plot(t_w, res_provencio.TSP1, label="Thrombospondin-1 Upregulation $TSP1(t)$", color="#8e44ad", lw=2.4, antialiased=True)
     ax3_a.plot(t_w, res_provencio.Phi_norm, label="Vascular Normalization Index $\\Phi_{norm}(t)$", color="#16a085", lw=2.8, antialiased=True)
@@ -215,11 +206,11 @@ def generate_all_final_figures():
     ax3_a.grid(True, ls=":", alpha=0.4)
     ax3_a.legend(loc="upper right", fontsize=8.3, framealpha=0.92)
 
-    # Panel B: Krogh Radial Capillary Oxygen Diffusion Profile p(r)
+    # Radial Capillary Diffusion p(r)
     from scipy.stats import qmc
     ax3_b = axes3[1]
 
-    R_c_fig = params_default.R_c            # 8.0 um (unified across model & figure)
+    R_c_fig = params_default.R_c            # 8.0 um 
     p_cap0_nom = params_default.p_cap_base  # 40.0 mmHg
     R_t0_nom = params_default.R_t_base      # 120.0 um
     eta_ox = params_default.eta_ox          # 0.50
@@ -294,25 +285,20 @@ def generate_all_final_figures():
     fig3.savefig(fig3_base + "_EDIT1.2.jpg", dpi=300, bbox_inches="tight")
     fig3.savefig(os.path.join(REV_FIG_DIR, "figure3_vascular_normalization_krogh_oxygen.png"), dpi=300, bbox_inches="tight")
     plt.close(fig3)
-    print("Figure 3 saved to EDIT1.2 and revision_figures targets successfully.", flush=True)
 
     # =========================================================================
-    # FIGURE 4: Hematological Toxicity and Absolute Neutrophil Count Dynamics
+    # FIGURE 4: Toxicity and Absolute Neutrophil Counts
     # =========================================================================
-    print("[4/5] Creating Figure 4: Hematological Toxicity Dynamics (Provencio N=65)...", flush=True)
     fig4, ax4 = plt.subplots(figsize=(14, 7.5), dpi=300)
 
     t_w_cohort = cohort.time_weeks
-    # Truncate x-axis at Week 16 to increase data density across active treatment and recovery
     mask_16 = t_w_cohort <= 16.0
     tw_sub_c = t_w_cohort[mask_16]
     circ_sub = cohort.all_CIRC[mask_16, :]
 
-    # Shaded clinical treatment phases
     ax4.axvspan(0.0, 6.0, color="#f39c12", alpha=0.08, label="Induction Phase (Weeks 0-6): VRB 50mg M/W/F + Cisplatin 80mg/m²")
     ax4.axvspan(6.0, 12.5, color="#2980b9", alpha=0.08, label="Concurrent CRT Phase (Weeks 6-12.5): VRB 30mg M/W/F + Cisplatin + RT")
 
-    # Plot individual virtual patient trajectories
     for i in range(cohort.n_patients):
         ax4.plot(tw_sub_c, circ_sub[:, i], color="#34495e", alpha=0.18, lw=0.9, antialiased=True)
 
@@ -327,7 +313,7 @@ def generate_all_final_figures():
     ax4.fill_between(tw_sub_c, p25_circ, p75_circ, color="#2980b9", alpha=0.25, antialiased=True, label="Interquartile Range (IQR, 25th-75th %ile)")
     ax4.plot(tw_sub_c, med_circ, color="#1b4f72", lw=3.2, antialiased=True, label=f"Cohort Median ANC Trajectory ($N={cohort.n_patients}$)")
 
-    # CTCAE v5.0 Toxicity Reference Thresholds
+    # Reference Thresholds
     ax4.axhline(5.05, color="#27ae60", ls=":", lw=1.5, label="Baseline Reserve ($Circ_0 = 5.05 \\times 10^9$/L)")
     ax4.axhline(1.5, color="#f39c12", ls="--", lw=1.8, label="CTCAE Grade 2 Neutropenia Threshold (1.5 x 10⁹/L)")
     ax4.axhline(1.0, color="#e74c3c", ls="--", lw=2.2, label="CTCAE Grade 3 Neutropenia Threshold (1.0 x 10⁹/L)")
@@ -348,16 +334,14 @@ def generate_all_final_figures():
     fig4.savefig(fig4_base + "_EDIT1.png", dpi=300, bbox_inches="tight")
     fig4.savefig(fig4_base + "_EDIT1.jpg", dpi=300, bbox_inches="tight")
     plt.close(fig4)
-    print("Figure 4 saved to EDIT1 targets successfully.", flush=True)
 
     # =========================================================================
-    # FIGURE 5: Macroscopic Tumor Volume Trajectories & RECIST 1.1 Waterfall Plot
+    # FIGURE 5: Tumor Volumes & Waterfall Plot for RECIST guidelines
     # =========================================================================
-    print("[5/5] Creating Figure 5: Tumor Volume Trajectories & RECIST 1.1 Waterfall...", flush=True)
     fig5, axes5 = plt.subplots(1, 2, figsize=(16, 7), dpi=300)
     plt.subplots_adjust(wspace=0.28)
 
-    # Panel A: Macroscopic Tumor Volume Trajectories V(t)
+    # Panel A: Tumor Volume Trajectories V(t)
     ax5_a = axes5[0]
     c_ctrl = "#2c3e50"
     c_ind  = "#e67e22"
@@ -373,7 +357,7 @@ def generate_all_final_figures():
     ax5_a.axvspan(0.0, 6.0, color="#f39c12", alpha=0.10, label="Induction Window (Weeks 0-6)")
     ax5_a.axvspan(6.0, 12.5, color="#2980b9", alpha=0.12, label="Concurrent CRT Window (Weeks 6-12.5, 66 Gy)")
 
-    # Zoomed inset (Weeks 5.5–12.5) to clearly distinguish Concurrent CRT Alone vs. Provencio 2-Phase
+    # Zoomed inset (Weeks 5.5–12.5)
     ax5_ins = ax5_a.inset_axes([0.46, 0.28, 0.44, 0.36])
     m_ins = (t_w_sing >= 5.5) & (t_w_sing <= 12.5)
     ax5_ins.plot(t_w_sing[m_ins], res_provencio.tumor_volume_V[m_ins], color=c_prov, lw=2.5, ls="-", zorder=5)
@@ -393,7 +377,7 @@ def generate_all_final_figures():
     ax5_a.grid(True, ls=":", alpha=0.4)
     ax5_a.legend(loc="upper left", fontsize=8.2, framealpha=0.92)
 
-    # Panel B: Operational RECIST Waterfall Plot (N=65) — synced with evaluate_endpoints (CR: chg <= -95.0%)
+    # Panel B: RECIST Waterfall Plot with evaluate_endpoints (CR: chg <= -95.0%)
     ax5_b = axes5[1]
     sorted_indices = np.argsort(cohort.patient_best_diam_changes)[::-1]
     sorted_changes = cohort.patient_best_diam_changes[sorted_indices]
@@ -427,7 +411,6 @@ def generate_all_final_figures():
     ax5_b.axhline(-30.0, color="#27ae60", ls="--", lw=1.6, label="RECIST 1.1 Partial Response Cutoff (-30%)")
     ax5_b.axhline(20.0, color="#e74c3c", ls="--", lw=1.6, label="RECIST 1.1 Disease Progression Cutoff (+20%)")
 
-    # Legend patches strictly matching evaluate_endpoints & results_summary.json
     from matplotlib.patches import Patch
     legend_elements = [
         Patch(facecolor="#1b7837", label=f"Operational Complete Response (CR, ≤ −95.0%): {strict_cr} ({strict_cr/cohort.n_patients*100:.1f}%)"),
@@ -450,12 +433,10 @@ def generate_all_final_figures():
     fig5.savefig(fig5_base + "_EDIT1.png", dpi=300, bbox_inches="tight")
     fig5.savefig(fig5_base + "_EDIT1.jpg", dpi=300, bbox_inches="tight")
     plt.close(fig5)
-    print("Figure 5 saved to EDIT1 targets successfully.", flush=True)
 
     # =========================================================================
-    # FIGURE 6: Kaplan-Meier Progression-Free Survival (PFS) — q8w RECIST vs Continuous + 200-Trial VPC
+    # FIGURE 6: Kaplan-Meier PFS
     # =========================================================================
-    print("[6/6] Creating Figure 6: Kaplan-Meier PFS (24-month censored, q8w + Continuous + VPC)...", flush=True)
     fig6, ax6 = plt.subplots(figsize=(13, 7.5), dpi=300)
 
     rev_npz = os.path.join(RESULTS_DIR, "revision_plot_data.npz")
@@ -467,18 +448,15 @@ def generate_all_final_figures():
     vpc_p95 = rev_data["vpc_km_q8w_p95"] * 100.0
     ep_q8w_pfs = rev_data["ep_q8w_pfs_m"]
 
-    # 90% VPC Prediction Band (200 replicated trials x 65 patients)
     ax6.fill_between(t_grid_m, vpc_p05, vpc_p95, step="post", color="#2ecc71", alpha=0.18, antialiased=True,
                      label="90% VPC Prediction Band (200 Trials × $N=65$, q8w RECIST 1.1)")
 
-    # Load dynamic summary metrics (single source of truth)
     import json
     with open(os.path.join(RESULTS_DIR, "results_summary.json")) as f:
         rs = json.load(f)
     q8w_ep = rs["cohort_n65_q8w_recist"]
     cont_ep = rs["cohort_n65_continuous_vol"]
 
-    # Overlay discrete q8w RECIST 1.1 & continuous volumetric KM curves
     ax6.step(t_grid_m, km_q8w, where="post", color="#1e8449", lw=2.8, antialiased=True,
              label=f"Discrete q8w RECIST 1.1 KM (Median: {q8w_ep['mPFS']:.1f} m, 12m PFS: {q8w_ep['PFS12']:.1f}%)")
     ax6.step(t_grid_m, km_cont, where="post", color="#5dade2", lw=2.4, ls="-", antialiased=True,
@@ -515,7 +493,6 @@ def generate_all_final_figures():
     plt.close(fig6)
     print("Figure 6 saved to EDIT1 and revision_figures targets successfully.", flush=True)
 
-    # Also copy updated Figure 2 and Figure 5 to revision_figures/
     import shutil
     for fname in [
         "figure2_multi_agent_pk_trajectories.png",
@@ -530,7 +507,6 @@ def generate_all_final_figures():
     # =========================================================================
     # FIGURE 7 / SUPPLEMENTARY FIGURE S1: Myelosuppression OAT Tornado & LHS Sensitivity
     # =========================================================================
-    print("[7/7] Creating Figure 7 / Supplementary S1: Myelosuppression OAT Tornado & PRCC/SRCC...", flush=True)
     rev_json = os.path.join(RESULTS_DIR, "revision_results.json")
     with open(rev_json) as f:
         rj = json.load(f)
@@ -547,7 +523,6 @@ def generate_all_final_figures():
     base_crt = sens["baseline"]["G34_crt"]
     base_nad = sens["baseline"]["median_nadir_all"]
 
-    # Sort by continuous median ANC nadir OAT swing (eliminates identical discrete-count ties)
     swings = []
     for pn in p_names:
         o = sens["oat"][pn]
@@ -562,7 +537,7 @@ def generate_all_final_figures():
     y_pos = np.arange(len(p_ord))
     bar_h = 0.34
 
-    # Left: OAT Tornado Plot on continuous % change in median ANC nadir
+    # Left: OAT Tornado Plot on % change in median Circ nadir
     for idx, pn in enumerate(p_ord):
         o = sens["oat"][pn]
         lo_p = o["minus25"]["pct_change_median_nadir"]
@@ -571,7 +546,6 @@ def generate_all_final_figures():
                     label="−25% parameter perturbation" if idx == 0 else None)
         axS1_l.barh(idx - bar_h/2, hi_p, height=bar_h, color="#2980b9", alpha=0.88,
                     label="+25% parameter perturbation" if idx == 0 else None)
-        # Annotate exact % values (shows non-zero IC50_cis clearly!)
         axS1_l.text(lo_p + (0.6 if lo_p >= 0 else -0.6), idx + bar_h/2, f"{lo_p:+.2f}%",
                     va="center", ha="left" if lo_p >= 0 else "right", fontsize=7.6, color="#922b21")
         axS1_l.text(hi_p + (0.6 if hi_p >= 0 else -0.6), idx - bar_h/2, f"{hi_p:+.2f}%",
@@ -622,9 +596,6 @@ def generate_all_final_figures():
     figS1.savefig(s1_rev, dpi=300, bbox_inches="tight")
     figS1.savefig(f7_rev, dpi=300, bbox_inches="tight")
     plt.close(figS1)
-    print("Figure 7 / Supplementary Figure S1 saved successfully.", flush=True)
-
-    print("\nAll updated publication figures and Supplementary Figure S1 generated successfully!", flush=True)
 
 
 if __name__ == "__main__":
