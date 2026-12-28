@@ -1,0 +1,512 @@
+{
+  "schema_version": "2.0",
+  "single_source_of_truth": true,
+  "cohort_n65_q8w_recist": {
+    "ORR": 75.38461538461539,
+    "CR": 4.615384615384615,
+    "PR": 70.76923076923077,
+    "SD": 24.615384615384617,
+    "PD": 0.0,
+    "DCR": 100.0,
+    "DCR_12w": 98.46153846153847,
+    "mPFS": 16.55852156057495,
+    "PFS12": 66.15384615384616,
+    "G34_ind": 30.76923076923077,
+    "G34_crt": 16.923076923076923,
+    "G34_all": 30.76923076923077,
+    "median_nadir_all": 1.4614573594637148,
+    "median_nadir_ind": 1.4614573594637148,
+    "median_nadir_crt": 1.8996998075616611
+  },
+  "cohort_n65_continuous_vol": {
+    "ORR": 75.38461538461539,
+    "CR": 4.615384615384615,
+    "PR": 70.76923076923077,
+    "SD": 24.615384615384617,
+    "PD": 0.0,
+    "DCR": 100.0,
+    "DCR_12w": 100.0,
+    "mPFS": 15.983333333333333,
+    "PFS12": 64.61538461538458,
+    "G34_ind": 30.76923076923077,
+    "G34_crt": 16.923076923076923,
+    "G34_all": 30.76923076923077,
+    "median_nadir_all": 1.4614573594637148,
+    "median_nadir_ind": 1.4614573594637148,
+    "median_nadir_crt": 1.8996998075616611
+  },
+  "vpc_200_trials_90pct_pi": {
+    "ORR": {
+      "median": 81.53846153846153,
+      "p05": 73.84615384615384,
+      "p95": 89.30769230769228,
+      "mean": 82.11538461538461,
+      "sd": 4.690258064334966,
+      "repo_ci": [
+        54.6,
+        77.7,
+        66.2
+      ],
+      "marginal_coverage_pct": 20.5
+    },
+    "CR": {
+      "median": 1.5384615384615385,
+      "p05": 0.0,
+      "p95": 4.692307692307666,
+      "mean": 2.230769230769231,
+      "sd": 1.8121875368291918,
+      "repo_ci": [
+        0.3,
+        12.0,
+        6.2
+      ],
+      "marginal_coverage_pct": 75.5
+    },
+    "PR": {
+      "median": 80.0,
+      "p05": 72.3076923076923,
+      "p95": 87.6923076923077,
+      "mean": 79.88461538461539,
+      "sd": 4.973152774720486,
+      "repo_ci": [
+        48.1,
+        71.9,
+        60.0
+      ],
+      "marginal_coverage_pct": 3.0
+    },
+    "SD": {
+      "median": 18.46153846153846,
+      "p05": 10.692307692307695,
+      "p95": 26.153846153846153,
+      "mean": 17.884615384615387,
+      "sd": 4.690258064334964,
+      "repo_ci": [
+        9.0,
+        27.9,
+        18.5
+      ],
+      "marginal_coverage_pct": 97.5
+    },
+    "PD": {
+      "median": 0.0,
+      "p05": 0.0,
+      "p95": 0.0,
+      "mean": 0.0,
+      "sd": 0.0,
+      "repo_ci": [
+        3.2,
+        18.3,
+        15.4
+      ],
+      "marginal_coverage_pct": 0.0
+    },
+    "DCR": {
+      "median": 100.0,
+      "p05": 100.0,
+      "p95": 100.0,
+      "mean": 100.0,
+      "sd": 0.0
+    },
+    "mPFS": {
+      "median": 16.55852156057495,
+      "p05": 14.718685831622176,
+      "p95": 20.238193018480494,
+      "mean": 16.972484599589322,
+      "sd": 1.650092652846846,
+      "repo_ci": [
+        9.6,
+        15.4,
+        11.5
+      ],
+      "marginal_coverage_pct": 22.0,
+      "prompt_ci": [
+        8.3,
+        15.3,
+        11.8
+      ],
+      "prompt_ci_coverage_pct": 22.0
+    },
+    "PFS12": {
+      "median": 70.76923076923079,
+      "p05": 61.46153846153846,
+      "p95": 80.0,
+      "mean": 71.2,
+      "sd": 5.910896566922152,
+      "repo_ci": [
+        35.1,
+        59.4,
+        47.8
+      ],
+      "marginal_coverage_pct": 3.0
+    },
+    "G34_ind": {
+      "median": 27.692307692307693,
+      "p05": 18.461538461538463,
+      "p95": 36.92307692307693,
+      "mean": 27.88461538461539,
+      "sd": 5.523350111092374,
+      "repo_ci": [
+        11.5,
+        31.5,
+        21.5
+      ],
+      "marginal_coverage_pct": 73.5
+    },
+    "G34_crt": {
+      "median": 10.76923076923077,
+      "p05": 6.153846153846154,
+      "p95": 18.461538461538463,
+      "mean": 11.323076923076924,
+      "sd": 3.916404582275816,
+      "repo_ci": [
+        12.9,
+        36.1,
+        24.5
+      ],
+      "marginal_coverage_pct": 31.5
+    },
+    "G34_all": {
+      "median": 27.692307692307693,
+      "p05": 18.461538461538463,
+      "p95": 36.92307692307693,
+      "mean": 27.88461538461539,
+      "sd": 5.523350111092374
+    }
+  },
+  "krogh_oxygen_bounds": {
+    "R_c_um": 8.0,
+    "consumption_factor": 0.00055,
+    "normalization_threshold_phi": 0.5,
+    "phi_rt_window_mean": 0.5476649768525332,
+    "phi_rt_window_median": 0.5612912860726671,
+    "phi_rt_window_max": 0.5952331888831618,
+    "curve1_baseline_phi0": {
+      "phi_norm": 0.0,
+      "p_cap_mmHg": 40.0,
+      "R_t_um": 120.0,
+      "pO2_rim_mmHg": 4.989284814540994,
+      "pO2_min_mmHg": 4.989284814540994,
+      "pO2_mean_mmHg": 8.768950174735762,
+      "hypoxic_frac_lt10_pct": 75.44899598393575,
+      "anoxic_frac_lt25_pct": 0.0
+    },
+    "curve2_achieved_plateau": {
+      "phi_norm": 0.548,
+      "p_cap_mmHg": 50.96,
+      "R_t_um": 104.10016942316359,
+      "pO2_rim_mmHg": 26.298033704644215,
+      "pO2_min_mmHg": 26.298033704644215,
+      "pO2_mean_mmHg": 29.10979928535969,
+      "hypoxic_frac_lt10_pct": 0.0,
+      "anoxic_frac_lt25_pct": 0.0
+    },
+    "curve3_theoretical_max_phi1": {
+      "phi_norm": 1.0,
+      "p_cap_mmHg": 60.0,
+      "R_t_um": 94.86832980505137,
+      "pO2_rim_mmHg": 40.431620973854514,
+      "pO2_min_mmHg": 40.431620973854514,
+      "pO2_mean_mmHg": 42.745667695534266,
+      "hypoxic_frac_lt10_pct": 0.0,
+      "anoxic_frac_lt25_pct": 0.0
+    }
+  },
+  "rt_timing_mean_phi_norm": {
+    "week6_standard_primed": 0.5368587078679247,
+    "day1_concurrent_unprimed": 0.5268888592159142
+  },
+  "sensitivity_n_lhs": 500,
+  "rank_r2_overall": 0.9600596686898839,
+  "sum_srcc_sq_overall": 0.9597531514950737,
+  "sum_prcc_sq_overall": 2.6674987771104357,
+  "srcc_semi_partial_overall_nadir": {
+    "IC50_cis": {
+      "r": 0.007745150439825477,
+      "p": 0.3894546361683245
+    },
+    "IC50_vrb_tox": {
+      "r": 0.5431901251789067,
+      "p": 2.7941559396227996e-230
+    },
+    "gamma_fb": {
+      "r": 0.4830068283652781,
+      "p": 2.0552559233328495e-208
+    },
+    "k_tr": {
+      "r": -0.025699955239596797,
+      "p": 0.0044406821241751585
+    },
+    "ANC_0": {
+      "r": 0.6562633374652734,
+      "p": 9.39069348124209e-267
+    }
+  },
+  "prcc_overall_nadir": {
+    "IC50_cis": {
+      "r": 0.03872559794305812,
+      "p": 0.3894546361683245
+    },
+    "IC50_vrb_tox": {
+      "r": 0.9384954187880763,
+      "p": 2.7941559396227996e-230
+    },
+    "gamma_fb": {
+      "r": 0.9240263769380922,
+      "p": 2.0552559233328495e-208
+    },
+    "k_tr": {
+      "r": -0.12754544981498633,
+      "p": 0.0044406821241751585
+    },
+    "ANC_0": {
+      "r": 0.9566257716799904,
+      "p": 9.39069348124209e-267
+    }
+  },
+  "oat_myelosuppression": {
+    "IC50_cis": {
+      "minus25": {
+        "G34_ind": 30.76923076923077,
+        "G34_crt": 16.923076923076923,
+        "median_nadir_all": 1.459710951926786,
+        "pct_change_median_nadir": -0.11949767303301576
+      },
+      "plus25": {
+        "G34_ind": 30.76923076923077,
+        "G34_crt": 16.923076923076923,
+        "median_nadir_all": 1.4623144053264798,
+        "pct_change_median_nadir": 0.05864323424937432
+      }
+    },
+    "IC50_vrb_tox": {
+      "minus25": {
+        "G34_ind": 43.07692307692308,
+        "G34_crt": 26.153846153846157,
+        "median_nadir_all": 1.1368971595292094,
+        "pct_change_median_nadir": -22.207982862640858
+      },
+      "plus25": {
+        "G34_ind": 21.53846153846154,
+        "G34_crt": 6.153846153846154,
+        "median_nadir_all": 1.7302288185115453,
+        "pct_change_median_nadir": 18.390646658788377
+      }
+    },
+    "gamma_fb": {
+      "minus25": {
+        "G34_ind": 43.07692307692308,
+        "G34_crt": 32.30769230769231,
+        "median_nadir_all": 1.1399651723965507,
+        "pct_change_median_nadir": -21.9980545436602
+      },
+      "plus25": {
+        "G34_ind": 23.076923076923077,
+        "G34_crt": 6.153846153846154,
+        "median_nadir_all": 1.6775856351464165,
+        "pct_change_median_nadir": 14.788544755216837
+      }
+    },
+    "k_tr": {
+      "minus25": {
+        "G34_ind": 30.76923076923077,
+        "G34_crt": 10.76923076923077,
+        "median_nadir_all": 1.455997347868914,
+        "pct_change_median_nadir": -0.37360047212080544
+      },
+      "plus25": {
+        "G34_ind": 32.30769230769231,
+        "G34_crt": 16.923076923076923,
+        "median_nadir_all": 1.42184814976048,
+        "pct_change_median_nadir": -2.7102542162276615
+      }
+    },
+    "ANC_0": {
+      "minus25": {
+        "G34_ind": 43.07692307692308,
+        "G34_crt": 27.692307692307693,
+        "median_nadir_all": 1.0960930195977856,
+        "pct_change_median_nadir": -25.000000000000032
+      },
+      "plus25": {
+        "G34_ind": 23.076923076923077,
+        "G34_crt": 7.6923076923076925,
+        "median_nadir_all": 1.8268216993296447,
+        "pct_change_median_nadir": 25.000000000000078
+      }
+    }
+  },
+  "full_results_ref": "revision_results.json",
+  "tempo_lung_benchmark": {
+    "n_total": 167,
+    "n_metronomic": 84,
+    "n_standard": 83,
+    "horizon_weeks": 26,
+    "all_criteria_passed": false,
+    "endpoints": {
+      "Metronomic Grade 3-4 Neutropenia (%)": {
+        "type": "binary",
+        "in_silico": 7.142857142857142,
+        "in_silico_95ci": [
+          2.666300403183683,
+          14.901230864040402
+        ],
+        "tempo_target": 10.8,
+        "tempo_target_95ci": [
+          5.2,
+          19.8
+        ],
+        "absolute_error": 3.6571428571428584,
+        "status": "PASS"
+      },
+      "Standard Grade 3-4 Neutropenia (%)": {
+        "type": "binary",
+        "in_silico": 40.963855421686745,
+        "in_silico_95ci": [
+          30.284703777298944,
+          52.307236512212874
+        ],
+        "tempo_target": 42.0,
+        "tempo_target_95ci": [
+          31.8,
+          52.8
+        ],
+        "absolute_error": 1.0361445783132552,
+        "status": "PASS"
+      },
+      "Metronomic Grade 3-4 TRAEs (%)": {
+        "type": "binary",
+        "in_silico": 23.809523809523807,
+        "in_silico_95ci": [
+          15.190628005478327,
+          34.348946373934055
+        ],
+        "tempo_target": 25.3,
+        "tempo_target_95ci": [
+          16.5,
+          36.0
+        ],
+        "absolute_error": 1.490476190476194,
+        "status": "PASS"
+      },
+      "Standard Grade 3-4 TRAEs (%)": {
+        "type": "binary",
+        "in_silico": 48.19277108433735,
+        "in_silico_95ci": [
+          37.08283518171186,
+          59.435418124424764
+        ],
+        "tempo_target": 54.4,
+        "tempo_target_95ci": [
+          43.4,
+          65.0
+        ],
+        "absolute_error": 6.207228915662647,
+        "status": "PASS"
+      },
+      "Metronomic Median PFS (Weeks)": {
+        "type": "time_to_event",
+        "in_silico": 11.799196787148594,
+        "in_silico_95ci": [
+          12.42570281124498,
+          11.27710843373494
+        ],
+        "tempo_target": 18.7,
+        "tempo_target_95ci": [
+          14.3,
+          22.2
+        ],
+        "absolute_error": 6.900803212851406,
+        "status": "FAIL"
+      },
+      "Standard Median PFS (Weeks)": {
+        "type": "time_to_event",
+        "in_silico": 12.321285140562248,
+        "in_silico_95ci": [
+          12.63453815261044,
+          11.799196787148594
+        ],
+        "tempo_target": 17.0,
+        "tempo_target_95ci": [
+          12.2,
+          22.6
+        ],
+        "absolute_error": 4.678714859437752,
+        "status": "FAIL"
+      },
+      "Metronomic Disease Control Rate (%)": {
+        "type": "binary",
+        "in_silico": 41.66666666666667,
+        "in_silico_95ci": [
+          30.999404015807425,
+          52.93900129963891
+        ],
+        "tempo_target": 63.9,
+        "tempo_target_95ci": [
+          52.6,
+          74.1
+        ],
+        "absolute_error": 22.233333333333327,
+        "status": "FAIL"
+      },
+      "Standard Disease Control Rate (%)": {
+        "type": "binary",
+        "in_silico": 56.62650602409639,
+        "in_silico_95ci": [
+          45.29202919793483,
+          67.47412198752744
+        ],
+        "tempo_target": 63.4,
+        "tempo_target_95ci": [
+          52.0,
+          73.8
+        ],
+        "absolute_error": 6.773493975903605,
+        "status": "PASS"
+      },
+      "Metronomic Objective Response Rate (%)": {
+        "type": "binary",
+        "in_silico": 11.904761904761903,
+        "in_silico_95ci": [
+          5.858949254466659,
+          20.805489856123923
+        ],
+        "tempo_target": 6.0,
+        "tempo_target_95ci": [
+          2.0,
+          13.5
+        ],
+        "absolute_error": 5.904761904761903,
+        "status": "PASS"
+      },
+      "Standard Objective Response Rate (%)": {
+        "type": "binary",
+        "in_silico": 12.048192771084338,
+        "in_silico_95ci": [
+          5.931465859927178,
+          21.042952810122927
+        ],
+        "tempo_target": 6.1,
+        "tempo_target_95ci": [
+          2.0,
+          13.7
+        ],
+        "absolute_error": 5.948192771084338,
+        "status": "PASS"
+      }
+    },
+    "g4pfs": {
+      "metronomic_median_weeks": 11.799196787148594,
+      "metronomic_95ci_weeks": [
+        12.42570281124498,
+        11.27710843373494
+      ],
+      "standard_median_weeks": 12.112449799196787,
+      "standard_95ci_weeks": [
+        12.53012048192771,
+        10.755020080321284
+      ],
+      "net_advantage_weeks": -0.3132530120481931
+    }
+  }
+}
