@@ -889,25 +889,19 @@ Both primary clinical toxicity endpoints were extracted, statistically evaluated
 # =============================================================================
 if __name__ == "__main__":
     print("=" * 80)
-    print("   PD TOXICITY SUB-MODEL: CLINICAL VALIDATION SUITE")
-    print("   TEMPO LUNG Trial Metronomic Oral Vinorelbine (60-30-60 mg/week)")
-    print("   Validation Target: Barlesi et al. Phase Ia/Ib 95% Confidence Intervals")
+    print("   PD TOXICITY SUB-MODEL: BENCHMARKING")
     print("=" * 80)
 
     # 1. Generate virtual cohort (N=35)
-    print("\n[Step 1] Sampling virtual cohort...")
     cohort = generate_virtual_cohort(n_patients=35, random_seed=42)
 
     # 2. Execute forward simulation across 4 cycles (672 h)
-    print("\n[Step 2] Executing simulations...")
     sim_data = simulate_cohort(cohort, t_end=672.0, dt=0.1)
 
     # 3. Extract endpoints
-    print("\n[Step 3] Extracting endpoints...")
     endpoints = extract_toxicity_endpoints(sim_data)
 
     # 4. Conduct formal confidence interval validation
-    print("\n[Step 4] Conducting benchmarking...")
     val_report = conduct_clinical_validation(endpoints)
 
     print("\n" + "=" * 80)
@@ -927,12 +921,10 @@ if __name__ == "__main__":
     print("=" * 80)
 
     # 5. Generate diagnostic visualizations & Forest plot
-    print("\n[Step 5] Generating publication-grade validation diagnostics and Forest Plot figure...")
     plot_validation_diagnostics(sim_data, endpoints, val_report, save_path="pd_toxicity_submodel_validation_diagnostics.png")
 
     # 6. Generate Validation Artifact Report
-    print("\n[Step 6] Generating Validation Artifact Report...")
     generate_validation_artifact(val_report, endpoints, artifact_path="pd_toxicity_submodel_validation_report.md")
 
-    print("\nValidation pipeline completed successfully!")
+    print("\ncompleted successfully!")
     print("=" * 80)
