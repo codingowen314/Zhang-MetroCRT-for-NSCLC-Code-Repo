@@ -1,48 +1,35 @@
 """
 pd_toxicity_submodel_validation.py
 ==================================
-Pharmacodynamic (PD) Toxicity Sub-Model for Oral Vinorelbine: Virtual Cohort
-Forward Monte Carlo Simulation, Hematological Toxicity Extraction, and Formal
-Clinical Endpoint 95% Confidence Interval Validation against Barlesi Phase Ia/Ib Data.
+Pharmacodynamic (PD) Toxicity Sub-Model for Oral Vinorelbine: VPC Monte Carlo simulation, Hematological Toxicity Extraction, and 
+Endpoint 95% CI comparison
 
-Overview & Scientific Validation Scope:
----------------------------------------
-This module contains the complete adapted Friberg semi-mechanistic myelosuppression
-model (as in pd_toxicity_submodel_actual.py) and extends it with a comprehensive
-validation framework:
-  1. Virtual Patient Cohort Generator (N=35): Replicates the treated cohort of
-     the TEMPO LUNG trial with inter-individual variability (IIV) on baseline
-     neutrophil count (Circ0), mean transit time (MTT), cytokine feedback (gamma),
-     drug sensitivity (IC50), and pharmacokinetic disposition (F, Cl, Vc).
-  2. Forward Monte Carlo ODE Simulation: Simulates the metronomic 60-30-60 mg weekly
-     oral vinorelbine regimen (Day 1: 60 mg, Day 2: 30 mg, Day 4: 60 mg) across
-     4 weekly cycles (672 hours / 28 days) using high-precision Runge-Kutta integration.
-  3. Toxicity Extraction: Computes patient-level nadirs, CTCAE neutropenia grades
-     (Grade III/IV: nadir < 1.0 x 10^9 cells/L), and treatment interruption incidence.
-  4. Confidence Interval & Benchmark Verification:
-     - Evaluates whether simulated cohort outputs fall within the 95% confidence
-       intervals derived from the Barlesi Phase Ia/Ib clinical trial:
+
+The adapted Friberg myelosuppression model and benchmarking
+
+Framework:
+  1. VPC generator (N=35): Replicates the cohort of 
+  the TEMPO LUNG trial with IIV on baseline neutrophil count (Circ0),
+    mean transit time (MTT), cytokine feedback (gamma),
+     drug sensitivity (IC50), and PK params (F, Cl, Vc).
+  2. Monte Carlo: Simus the metronomic oral vinorelbine regimen
+    (Day 1: 60 mg, Day 2: 30 mg, Day 4: 60 mg) across
+     4 weekly cycles (672 hours / 28 days) using RK4 integration.
+  3. Extraction: Computes nadirs, CTCAE neutropenia grades
+  4. CI and benchmarking:
+     - Evaluates whether simulated outputs fall within the 95% CIs derived from the trial:
          * Grade III/IV Neutropenia Incidence: Target = 30.0%, 95% CI: [13.6%, 46.4%]
          * Treatment Interruption due to AEs:  Target = 54.3% (19/35), 95% CI: [37.8%, 70.8%]
-     - Computes Wilson score, normal approximation, and Clopper-Pearson exact 95% CIs.
-     - Evaluates statistical compliance and assigns formal PASS/FAIL status flags.
-  5. Multi-Panel Diagnostic Visualizations: Generates publication-quality figures
-     including longitudinal trajectory percentile bands, nadir histograms, and clinical
-     Forest Plots.
+     - Wilson score, normal approximation, and exact 95% CIs.
+     - statistical compliance
+     - PASS/FAIL status flags.
+  5. figure: longitudinal trajectory percentile bands, nadir histograms, and Forest Plots.
 
-Target Validation Benchmarks (Barlesi et al. Phase Ia/Ib TEMPO LUNG Trial):
+Benchmarks (TEMPO LUNG Trial):
 ---------------------------------------------------------------------------
   - Grade III/IV Neutropenia Incidence: Observed = 30.0%, 95% CI Range = [13.6%, 46.4%]
   - Treatment Interruption due to AEs:  Observed = 54.3%, 95% CI Range = [37.8%, 70.8%]
 
-References:
-  - Friberg LE, et al. Model of chemotherapy-induced myelosuppression with
-    parameter consistency across drugs. J Clin Oncol. 2002;20(24):4713-4721.
-  - Barlesi F, et al. Phase Ia/Ib trial of metronomic oral vinorelbine in
-    non-small cell lung cancer and malignant pleural mesothelioma (TEMPO LUNG).
-    Cancer Chemother Pharmacol. 2010.
-  - Variol P, et al. Population pharmacokinetics of oral and intravenous
-    vinorelbine in cancer patients. Eur J Clin Pharmacol. 2002;58(5):333-344.
 """
 
 from dataclasses import dataclass, asdict
@@ -52,10 +39,10 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-# Safe fallback for numerical integration across NumPy versions
+# fallback integration across NumPy versions
 trapezoid = getattr(np, "trapezoid", getattr(np, "trapz", None))
 
-# Fallback for solve_ivp if SciPy is restricted in host environment
+# Fallback for solve_ivp 
 try:
     from scipy.integrate import solve_ivp
     _HAS_SCIPY = True
@@ -64,24 +51,23 @@ except ImportError:
 
 
 # =============================================================================
-# 1. PARAMETERS & CONFIGURATION
+# 1. PARAMS, CONFIG
 # =============================================================================
 @dataclass(frozen=True)
 class PDToxicityParams:
     """
-    Structured configuration block holding all physiological constants,
-    drug-specific pharmacodynamic parameters, and exposure thresholds.
+    configuration of physiological constants, drug-specific parameters, etc.
     """
-    # Physiological & Baseline Granulopoiesis Parameters
+    # Physiological Parameters
     MTT: float = 120.0          # Mean Transit Time (hours) [~5.0 days delay]
     Circ0: float = 5.05         # Baseline circulating neutrophil count (10^9 cells/L)
     gamma: float = 0.22         # Endogenous cytokine (G-CSF) feedback sensitivity exponent
 
-    # Drug-Specific Pharmacodynamic Parameters (Vinorelbine)
+    # Drug-Specific PK (Vinorelbine)
     Emax: float = 1.0           # Maximum cytotoxic kill effect on stem pool (fixed to 1.0)
     IC50: float = 8.0           # Plasma concentration inducing 50% max myelosuppression (ng/mL)
 
-    # Pharmacokinetic Disposition Parameters (3-Compartment Oral Vinorelbine)
+    # PK profile Parameters (Oral Vinorelbine)
     F: float = 0.360            # Absolute oral bioavailability fraction
     Cl: float = 95.0            # Systemic clearance (L/h)
     Vc: float = 22.2            # Central volume of distribution (L)
@@ -92,7 +78,7 @@ class PDToxicityParams:
     k13: float = 2.46           # Central -> Deep Peripheral rate constant (1/h)
     k31: float = 0.402          # Deep Peripheral -> Central rate constant (1/h)
 
-    # Clinical Safety & Toxicological Thresholds
+    # Safety Thresholds
     auc_24h_threshold: float = 250.0  # Critical AUC0-24h safety limit (ng/mL * h)
 
     @property
@@ -111,13 +97,13 @@ class PDToxicityParams:
 
 
 # =============================================================================
-# 2. ODE SYSTEM FUNCTION
+# 2. ODEs
 # =============================================================================
 def system(t: float, y: np.ndarray, params: PDToxicityParams) -> np.ndarray:
     """
-    Vector-based ODE system for the coupled 3-compartment PK and Friberg PD Toxicity model.
+    ODE system for the model.
 
-    State Vector Architecture (y of length 9):
+   structure (y of length 9):
       PK Compartments (Drug Mass in mg):
         y[0] -> q_depot : Absorption site depot mass (mg)
         y[1] -> q_c     : Central compartment mass (mg)
@@ -128,7 +114,7 @@ def system(t: float, y: np.ndarray, params: PDToxicityParams) -> np.ndarray:
         y[5] -> TR1     : Transit compartment 1 (early myeloblast/promyelocyte maturation)
         y[6] -> TR2     : Transit compartment 2 (intermediate myelocyte/metamyelocyte maturation)
         y[7] -> TR3     : Transit compartment 3 (late band cell reserve pool)
-        y[8] -> CIRC    : Systemic circulating functional neutrophils
+        y[8] -> CIRC    : Systemic circulating neutrophils
 
     Parameters:
       t (float): Current simulation time (hours).
@@ -139,12 +125,12 @@ def system(t: float, y: np.ndarray, params: PDToxicityParams) -> np.ndarray:
       np.ndarray: Vector of derivatives dy/dt.
     """
     # -------------------------------------------------------------------------
-    # STEP 1: State Vector Unpacking
+    # STEP 1: State Vectors
     # -------------------------------------------------------------------------
     q_depot, q_c, q_p2, q_p3, PROL, TR1, TR2, TR3, CIRC = y
 
     # -------------------------------------------------------------------------
-    # STEP 2: Pharmacokinetic Disposition Rates
+    # STEP 2: PK Rates
     # -------------------------------------------------------------------------
     absorption_flux = params.ka * q_depot
     dq_depot_dt = -absorption_flux
@@ -160,21 +146,21 @@ def system(t: float, y: np.ndarray, params: PDToxicityParams) -> np.ndarray:
     dq_p3_dt = params.k13 * q_c - params.k31 * q_p3
 
     # -------------------------------------------------------------------------
-    # STEP 3: Pharmacodynamic Driving Concentration & Efficacy
+    # STEP 3:PD Driving Concentration & Efficacy
     # -------------------------------------------------------------------------
     cp = max(0.0, float((q_c / params.Vc) * 1000.0))
     effNAV = 1.0 - (params.Emax * cp) / (cp + params.IC50)
 
     # -------------------------------------------------------------------------
-    # STEP 4: Endogenous Cytokine (G-CSF) Feedback Amplification
+    # STEP 4: G-CSF Feedback 
     # -------------------------------------------------------------------------
     circ_safe = max(CIRC, 1e-12)
     feedback = (params.Circ0 / circ_safe) ** params.gamma
 
     # -------------------------------------------------------------------------
-    # STEP 5: Granulopoiesis Maturation Cascade Differential Equations
+    # STEP 5: Maturation Cascade 
     # -------------------------------------------------------------------------
-    # 1. Proliferating Stem & Progenitor Compartment:
+    # 1. Proliferating Stem Cells Compartment:
     dPROL_dt = params.ktr * PROL * effNAV * feedback - params.ktr * PROL
 
     # 2. Transit Compartment 1 (Early Maturation):
@@ -196,26 +182,23 @@ def system(t: float, y: np.ndarray, params: PDToxicityParams) -> np.ndarray:
 
 
 # =============================================================================
-# 3. VIRTUAL COHORT GENERATOR & STATISTICAL SAMPLING (MONTE CARLO)
+# 3. VPC GENERATOR &  SAMPLING
 # =============================================================================
 def generate_virtual_cohort(
     n_patients: int = 35,
     random_seed: int = 42,
 ) -> List[PDToxicityParams]:
     """
-    Generates a virtual patient cohort representing the TEMPO LUNG clinical trial
-    treated population (N=35) with inter-individual variability (IIV).
+    VPC for the TEMPO LUNG clinical trial
 
-    Statistical Distribution Sampling Mapped to Each Hematological Parameter:
-    -------------------------------------------------------------------------
+Sampling:
     1. Baseline Circulating Neutrophils (Circ0):
        - Distribution: Log-normal, parameterized as Circ0 = theta_Circ0 * exp(eta_Circ0),
          where eta_Circ0 ~ N(0, omega_Circ0^2).
        - Mean: 5.05 x 10^9 cells/L, CV: 28% (sigma = 0.28).
-       - Rationale: Pretreated cancer patients exhibit significant inter-individual
-         variability in baseline granulocyte reserves. Log-normal sampling guarantees
-         strictly positive counts and reflects clinical population skewness.
-       - Bounds: Clipped to [2.0, 9.0] x 10^9 cells/L.
+       - Rationale: Pretreated cancer patients exhibit significant IIV in baseline neutrophil reserves. 
+       Log-normal sampling guarantees positive counts and reflects population skewness.
+       - Bounds: [2.0, 9.0] x 10^9 cells/L.
 
     2. Mean Transit Time (MTT):
        - Distribution: Log-normal, MTT = theta_MTT * exp(eta_MTT), eta_MTT ~ N(0, omega_MTT^2).
@@ -227,14 +210,14 @@ def generate_virtual_cohort(
     3. Cytokine Feedback Exponent (gamma):
        - Distribution: Log-normal, gamma = theta_gamma * exp(eta_gamma), eta_gamma ~ N(0, omega_gamma^2).
        - Mean: 0.22, CV: 20% (sigma = 0.20).
-       - Rationale: Governs individual responsiveness of bone marrow progenitors to
-         endogenous G-CSF surge during chemotherapy-induced neutropenia.
+       - Rationale: Governs responsiveness of bone marrow stem cells to
+         G-CSF surge during neutropenia.
        - Bounds: Clipped to [0.12, 0.45].
 
     4. Drug Sensitivity / Half-Max Inhibitory Concentration (IC50):
        - Distribution: Log-normal, IC50 = theta_IC50 * exp(eta_IC50), eta_IC50 ~ N(0, omega_IC50^2).
        - Mean: 8.0 ng/mL, CV: 30% (sigma = 0.30).
-       - Rationale: Reflects pharmacodynamic inter-individual heterogeneity in stem cell
+       - Rationale: Reflects inter-individual differences in stem cell
          susceptibility and vinorelbine-induced mitotic arrest.
        - Bounds: Clipped to [3.0, 25.0] ng/mL.
 
@@ -323,7 +306,7 @@ def generate_virtual_cohort(
 
 
 # =============================================================================
-# 4. FORWARD MONTE CARLO SIMULATION ENGINE (60-30-60 MG WEEKLY SCHEDULE)
+# 4. MONTE CARLO SIMULATION
 # =============================================================================
 def simulate_cohort(
     cohort: List[PDToxicityParams],
@@ -331,9 +314,8 @@ def simulate_cohort(
     dt: float = 0.1,
 ) -> Dict[str, Any]:
     """
-    Executes vectorized forward simulation across all virtual cohort patients
-    over 4 weekly cycles of the metronomic 60-30-60 mg regimen using 4th-order
-    Runge-Kutta (RK4) integration.
+    executes simulation across virtual patient
+    
     """
     n_patients = len(cohort)
     t_eval = np.arange(0.0, t_end + dt / 2.0, dt)
@@ -452,13 +434,13 @@ def simulate_cohort(
 
 
 # =============================================================================
-# 5. ENDPOINT EXTRACTION & ARRAY SLICING LOGIC
+# 5. ENDPOINT EXTRACTION
 # =============================================================================
 def extract_toxicity_endpoints(
     cohort_results: Dict[str, Any],
 ) -> Dict[str, Any]:
     """
-    Extracts the clinical hematological toxicity endpoints and treatment interruption
+    Extracts endpoints and treatment interruption
     percentages from the simulated virtual cohort trajectories.
     """
     n_patients = cohort_results["n_patients"]
@@ -507,7 +489,7 @@ def extract_toxicity_endpoints(
 
 
 # =============================================================================
-# 6. STATISTICAL CONFIDENCE INTERVAL VALIDATION ENGINE
+# 6. CONFIDENCE INTERVALS
 # =============================================================================
 def compute_proportion_confidence_interval(
     k: int,
@@ -516,9 +498,8 @@ def compute_proportion_confidence_interval(
     method: str = "wilson",
 ) -> Tuple[float, float, float]:
     """
-    Computes statistical confidence intervals for a binomial proportion k/n.
+    CIs for a binomial proportion k/n.
 
-    Supported Methods:
       - 'wilson': Wilson score interval with continuity correction (standard in clinical trials).
       - 'normal': Normal approximation interval p_hat +/- z * sqrt(p_hat * (1 - p_hat) / n).
       - 'clopper_pearson': Exact binomial interval.
@@ -554,10 +535,9 @@ def conduct_clinical_validation(
     endpoints: Dict[str, Any],
 ) -> Dict[str, Any]:
     """
-    Formally evaluates simulated virtual cohort endpoints against Barlesi Phase Ia/Ib
-    clinical benchmarks and reported 95% confidence intervals.
+   evaluates simulated virtual endpoints against trial benchmarks
 
-    Benchmark Reference Bounds (TEMPO LUNG / Barlesi et al.):
+    Benchmark (TEMPO LUNG):
     ---------------------------------------------------------
     1. Grade III/IV Neutropenia Incidence:
        - Observed Trial Target: 30.0%
@@ -624,7 +604,7 @@ def conduct_clinical_validation(
 
 
 # =============================================================================
-# 7. VALIDATION VISUALIZATIONS & FOREST PLOT
+# 7. FIGURE
 # =============================================================================
 def plot_validation_diagnostics(
     cohort_results: Dict[str, Any],
@@ -633,10 +613,9 @@ def plot_validation_diagnostics(
     save_path: str = "pd_toxicity_submodel_validation_diagnostics.png",
 ) -> None:
     """
-    Generates a comprehensive 4-panel publication-grade validation figure including:
       - Panel A: Circulating neutrophil trajectories and percentile envelopes with CTCAE thresholds.
       - Panel B: Vinorelbine central plasma concentration exposure dynamics (60-30-60 mg weekly).
-      - Panel C: Clinical Validation Forest Plot comparing model outputs with Barlesi 95% CIs.
+      - Panel C: Forest Plot comparing model outputs with Barlesi 95% CIs.
       - Panel D: Absolute Neutrophil Count (ANC) nadir distribution & toxicity severity breakdown.
     """
     t = cohort_results["t"]
@@ -655,7 +634,7 @@ def plot_validation_diagnostics(
     fig, ((ax1, ax2), (ax3, ax4)) = plt.subplots(2, 2, figsize=(15, 12), dpi=300)
 
     # -------------------------------------------------------------------------
-    # Panel A: Circulating Neutrophil Dynamics (Longitudinal Profile)
+    # Panel A: Longitudinal Profile of Neutropenia
     # -------------------------------------------------------------------------
     for i in range(n_patients):
         ax1.plot(t_days, circ_matrix[i, :], color="#BDC3C7", lw=0.8, alpha=0.5)
@@ -835,7 +814,7 @@ def plot_validation_diagnostics(
 
 
 # =============================================================================
-# 8. VALIDATION ARTIFACT GENERATOR
+# 8. VALIDATION REPORT
 # =============================================================================
 def generate_validation_artifact(
     validation_report: Dict[str, Any],
@@ -843,17 +822,17 @@ def generate_validation_artifact(
     artifact_path: str = "pd_toxicity_submodel_validation_report.md",
 ) -> None:
     """
-    Generates a structured Markdown validation report detailing clinical comparison,
-    confidence intervals, pass/fail status, and final validation conclusions.
+    markdown report for clinical comparison,
+    confidence intervals, pass/fail status, and final  conclusions.
     """
     g34 = validation_report["grade3_4_neutropenia"]
     interruption = validation_report["treatment_interruption"]
     all_pass = validation_report["all_endpoints_pass"]
 
-    markdown_content = f"""# PD Toxicity Sub-Model Validation Report: Friberg Myelosuppression vs. Barlesi Phase Ia/Ib Data
+    markdown_content = f"""# PD Toxicity Sub-Model  Report: Friberg Myelosuppression vs. TEMPO LUNG data
 
-## Executive Summary
-This document presents the formal clinical validation of the **Pharmacodynamic (PD) Toxicity Sub-Model** for oral vinorelbine under the metronomic **60-30-60 mg weekly dosing schedule** (Day 1: 60 mg, Day 2: 30 mg, Day 4: 60 mg). A virtual cohort of **$N = 35$ treated patients** representing the TEMPO LUNG trial population was generated using Monte Carlo sampling of inter-individual variability (IIV) across physiological granulopoiesis and pharmacokinetic parameters. Forward ODE simulations were executed over a 4-week cycle horizon (672 hours / 28 days) using 4th-order Runge-Kutta numerical integration.
+## Summary
+Report for the **Pharmacodynamic (PD) Toxicity Sub-Model** for oral vinorelbine under the metronomic **60-30-60 mg weekly dosing schedule** (Day 1: 60 mg, Day 2: 30 mg, Day 4: 60 mg). A virtual cohort of **$N = 35$ treated patients** representing the TEMPO LUNG trial population was generated using Monte Carlo sampling of inter-individual variability (IIV) across physiological granulopoiesis and pharmacokinetic parameters. Forward ODE simulations were executed over a 4-week cycle horizon (672 hours / 28 days) using 4th-order Runge-Kutta numerical integration.
 
 Both primary clinical toxicity endpoints were extracted, statistically evaluated, and compared against the 95% confidence intervals derived from the **Barlesi Phase Ia/Ib trial results**.
 
@@ -906,7 +885,7 @@ Both primary clinical toxicity endpoints were extracted, statistically evaluated
 
 
 # =============================================================================
-# 9. MAIN SCRIPT EXECUTION BLOCK
+# 9. MAIN SCRIPT EXECUTION
 # =============================================================================
 if __name__ == "__main__":
     print("=" * 80)
@@ -916,19 +895,19 @@ if __name__ == "__main__":
     print("=" * 80)
 
     # 1. Generate virtual cohort (N=35)
-    print("\n[Step 1] Sampling virtual cohort of N=35 patients with inter-individual variability...")
+    print("\n[Step 1] Sampling virtual cohort...")
     cohort = generate_virtual_cohort(n_patients=35, random_seed=42)
 
     # 2. Execute forward simulation across 4 cycles (672 h)
-    print("\n[Step 2] Executing forward Monte Carlo ODE simulations...")
+    print("\n[Step 2] Executing simulations...")
     sim_data = simulate_cohort(cohort, t_end=672.0, dt=0.1)
 
     # 3. Extract endpoints
-    print("\n[Step 3] Extracting clinical hematological toxicity endpoints...")
+    print("\n[Step 3] Extracting endpoints...")
     endpoints = extract_toxicity_endpoints(sim_data)
 
     # 4. Conduct formal confidence interval validation
-    print("\n[Step 4] Conducting formal 95% confidence interval validation against Barlesi data...")
+    print("\n[Step 4] Conducting benchmarking...")
     val_report = conduct_clinical_validation(endpoints)
 
     print("\n" + "=" * 80)
