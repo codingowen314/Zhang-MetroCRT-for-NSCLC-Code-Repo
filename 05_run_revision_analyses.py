@@ -1,16 +1,18 @@
 """
 run_revision_analyses.py
 ========================
-Executes all computational analyses required for the MetroCRT 18-ODE QSP manuscript revision:
-  - Task 1: Krogh-vs.-Surrogate Fidelity Audit & Vectorized Krogh Benchmark
-  - Task 2: Discrete q8w RECIST 1.1 Diameter Conversion vs. Continuous Volumetric Endpoints (+ u1 check)
-  - Task 3: Radial Krogh LHS Sensitivity Data for Figure 3B (Phi=0.0, 0.58, 1.0)
-  - Task 4: 200 Replicated Virtual Trials (N=65, 13,000 patients total) VPC & 95% CI Coverage
-  - Task 5: 4-Tier Nested Null-Model Ablation & Day-1 vs. Week-6 RT Timing Experiment
-  - Task 6: External Held-Out Validation (Camerini et al. MOVE 2015, 200 x 43) + Myelosuppression OAT & LHS PRCC
+overhaul of some earlier code (not included in the repo). this script was to introduce new methods of 
+computing Krogh oxygen cylinder and exposure, but I think it should be all good.
+analyses required:
+  - Task 1: Integration-vs.-Fake Integration + Benchmark
+  - Task 2: q8w RECIST 1.1 Diameter Conversion 
+  - Task 3: Radial Krogh LHS Sensitivity Data
+  - Task 4: 200 Replicated Virtual Trials & CIs
+  - Task 5: 4-Tier Nested Ablations & Day-1 vs. Week-6 RT Timing Experiment
+  - Task 6: External Validation (Camerini et al., 2015 MOVE trial) + Myelosuppression OAT & LHS PRCC
   - Task 7: TEMPO LUNG Standard-Arm BSA-to-mg Conversion Audit & 3-Scenario Sensitivity
 
-Saves structured JSON results to `revision_results.json` and Figure 6/S1 data to `revision_plot_data.npz`.
+Saves results to `revision_results.json` and Figure 6/S1 data to `revision_plot_data.npz`.
 """
 
 import json
@@ -34,7 +36,7 @@ from src import phase3_tempo_lung_validation as tl
 
 
 # =============================================================================
-# SHARED CONSTANTS & PUBLISHED BENCHMARKS
+# BENCHMARKS
 # =============================================================================
 PROVENCIO_CIS = {
     # Repository benchmark CIs (phase4_crt_cisplatin_clinical_model.py L1749-1767)
@@ -68,7 +70,7 @@ CAMERINI_BENCH = {
 
 
 # =============================================================================
-# VECTORIZED EXACT KROGH & MEAN-PO2 SURVIVAL FUNCTIONS
+# KROGH & MEAN-PO2 FUNCTIONS
 # =============================================================================
 def krogh_exact_sf_vec(
     Phi_arr: np.ndarray,
@@ -77,7 +79,7 @@ def krogh_exact_sf_vec(
     R_c_val: float = 8.0,
     cf: float = 5.5e-4,
 ) -> np.ndarray:
-    """Vectorized 1D radial Krogh cylinder volume-weighted surviving fraction <SF(D)>."""
+    """radial Krogh cylinder volume-weighted surviving fraction <SF(D)>."""
     Phi_c = np.clip(np.asarray(Phi_arr, dtype=float), 0.0, 1.0)[:, None]
     p_cap = params.p_cap_base * (1.0 + params.eta_ox * Phi_c)
     R_t = params.R_t_base / np.sqrt(1.0 + params.eta_vessel * Phi_c)
@@ -100,7 +102,7 @@ def krogh_exact_sf_alpha_vec(
     R_c_val: float = 8.0,
     cf: float = 5.5e-4,
 ) -> np.ndarray:
-    """Vectorized exact Krogh <SF(D)> supporting patient-specific alpha_H arrays."""
+    """Krogh <SF(D)> supporting patient-specific alpha_H arrays."""
     Phi_c = np.clip(np.asarray(Phi_arr, dtype=float), 0.0, 1.0)[:, None]
     a_H = np.asarray(alpha_H_arr, dtype=float)[:, None]
     p_cap = params.p_cap_base * (1.0 + params.eta_ox * Phi_c)
@@ -123,7 +125,7 @@ def mean_po2_sf_alpha_vec(
     R_c_val: float = 8.0,
     cf: float = 5.5e-4,
 ) -> np.ndarray:
-    """Volume-averaged mean pO2 approximation (Tier 3 ablation): evaluates LQ-OER at <pO2>."""
+    """mean pO2 approximation (Tier 3 ablation): evaluates LQ-OER at <pO2>."""
     Phi_c = np.clip(np.asarray(Phi_arr, dtype=float), 0.0, 1.0)[:, None]
     p_cap = params.p_cap_base * (1.0 + params.eta_ox * Phi_c)
     R_t = params.R_t_base / np.sqrt(1.0 + params.eta_vessel * Phi_c)
@@ -141,7 +143,7 @@ def mean_po2_sf_alpha_vec(
 
 
 # =============================================================================
-# VECTORIZED 18-ODE COHORT ENGINE (SUPPORTS EXACT KROGH, ABLATION, TIMING, VPC)
+# 18-ODE SYSTEM (SUPPORTS ACTUAL KROGH INTEGRATION, NESTED ABLATIONS, VPC)
 # =============================================================================
 def sample_provencio_patients(n_patients: int, rng: np.random.Generator) -> Dict[str, np.ndarray]:
     """Continuous multivariate log-normal / logit-normal IIV sampling (zero disjoint strata)."""
@@ -159,7 +161,7 @@ def sample_provencio_patients(n_patients: int, rng: np.random.Generator) -> Dict
     V0 = np.clip(27.1 * np.exp(rng.normal(0.0, 0.35, n_patients)), 10.0, 65.0)
     K0 = np.clip(2000.0 * np.exp(rng.normal(0.0, 0.25, n_patients)), 1200.0, 3200.0)
 
-    # Correlated continuous latent sensitivity factors (no artificial strata blocks or cliffs)
+    # sensitivity factors
     z_sens = rng.normal(0.0, 1.0, n_patients)
     z_ind_a = rng.normal(0.0, 1.0, n_patients)
     z_ind_u = rng.normal(0.0, 1.0, n_patients)
@@ -201,7 +203,6 @@ def simulate_batch_18ode(
     ic50_cis_scale: Union[float, np.ndarray] = 1.0,
     R_c_val: float = 8.0,
 ) -> Dict[str, np.ndarray]:
-    """Unified vectorized 18-ODE simulator for Provencio CRT and Camerini monotherapy."""
     p = m4.Phase4CRTCisplatinParams()
     n = len(pts["V0"])
 
@@ -242,11 +243,9 @@ def simulate_batch_18ode(
     enable_tsp = rt_mode not in ("tier1_null", "tier2_psi")
 
     if regimen == "provencio":
-        # Integrate continuously through Week 20 (3360 h) so Friberg marrow rebound,
-        # overshoot, and TSP-1 decay are 100% smooth with zero Week-13 clamping.
         active_hours = min(horizon_weeks * 168.0, 20.0 * 168.0)
     else:
-        active_hours = horizon_weeks * 168.0  # continuous 50 mg MWF until progression/censor
+        active_hours = horizon_weeks * 168.0 
 
     horizon_hours = horizon_weeks * 168.0
     n_steps = int(np.ceil(active_hours / dt)) + 1
@@ -327,7 +326,6 @@ def simulate_batch_18ode(
     eff_beta_surr = 0.015 * (2.4 ** 2)
     lambda_growth_base = lambda_growth_post
 
-    # Pre-check zero cisplatin optimization
     has_cis = (regimen == "provencio")
 
     def derivs(qd_, qc_, qp2_, qp3_, prol_, tr1_, tr2_, tr3_, circ_, ydc_, yda_, v_, yv_, yr_, tsp_, phi_, qcc_, qcp_):
@@ -501,7 +499,6 @@ def simulate_batch_18ode(
         c_ratio = (K0 / V_end) - 1.0
         dt_obs = (t_post[:, None] - active_hours)
         V_post = K0[None, :] / (1.0 + c_ratio[None, :] * np.exp(-lambda_growth_post[None, :] * dt_obs))
-        # By Week 30 all drug, TSP-1, and marrow transients have physiologically relaxed
         CIRC_post = np.repeat(circ[None, :], len(t_post), axis=0)
         Phi_post = np.repeat(np.clip(phi, 0.0, 1.0)[None, :], len(t_post), axis=0)
 
@@ -516,7 +513,7 @@ def simulate_batch_18ode(
 
 
 # =============================================================================
-# ENDPOINT EVALUATORS (DISCRETE q8w RECIST 1.1 & CONTINUOUS VOLUMETRIC)
+# ENDPOINTS
 # =============================================================================
 def evaluate_endpoints(
     sim: Dict[str, np.ndarray],
@@ -537,7 +534,7 @@ def evaluate_endpoints(
     strata = pts["strata"]
     n = all_V.shape[1]
 
-    # Administrative right-censoring at censor_months (24 months / ~104 weeks)
+    # censoring at censor_months (24 months / ~104 weeks)
     mask_c = t_m <= censor_months + 1e-6
     t_m_c = t_m[mask_c]
     t_w_c = t_w[mask_c]
@@ -547,7 +544,7 @@ def evaluate_endpoints(
     meas_d = np.maximum(raw_d, scar[None, :] * d0[None, :]) if use_scar else raw_d
 
     if mode == "q8w_recist":
-        # Exact uniform 8-week (56-day = 1.8398-month) CT scan schedule
+        # 8-week (56-day = 1.8398-month) CT scan schedule
         DAYS_PER_MONTH = 30.4375
         censor_days = censor_months * DAYS_PER_MONTH
         scan_days = np.arange(0.0, censor_days + 0.1, 56.0)
@@ -555,7 +552,7 @@ def evaluate_endpoints(
         scan_idx = [int(np.argmin(np.abs(t_d_c - d))) for d in scan_days]
         t_eval_m = scan_days[np.arange(len(scan_idx))] / DAYS_PER_MONTH
         d_eval = meas_d[scan_idx, :]
-        # Track nadir dynamically at each scan for PD (>= 20% increase from nadir)
+        # Nadir tracking at each scan for PD (>= 20% increase from nadir)
         n_scans = len(scan_idx)
         pfs_m = np.full(n, censor_months)
         progressed = np.zeros(n, dtype=bool)
@@ -567,7 +564,7 @@ def evaluate_endpoints(
         min_d = np.min(d_eval, axis=0)
         best_chg_pct = ((min_d - d0) / d0) * 100.0
     elif mode == "continuous_vol":
-        # Continuous volumetric RECIST-equivalent thresholds (-65.7% vol = PR, +72.8% vol = PD)
+        # Continuous thresholds (-65.7% vol = PR, +72.8% vol = PD)
         pfs_m = np.full(n, censor_months)
         progressed = np.zeros(n, dtype=bool)
         vol_eff = (np.pi / 6.0) * (meas_d ** 3)
@@ -584,7 +581,7 @@ def evaluate_endpoints(
     else:
         raise ValueError(f"Unknown mode: {mode}")
 
-    # Categories (strictly trajectory-derived unless use_strata_override=True)
+    # Categories (trajectory-derived unless use_strata_override=True)
     cr = pr = sd = pd_cnt = 0
     for i in range(n):
         chg = best_chg_pct[i]
@@ -602,11 +599,8 @@ def evaluate_endpoints(
         else:
             sd += 1
 
-    # Also check strict DCR (CR+PR+SD with PFS >= 12 weeks / 2.76 months for Camerini CB>12w)
     dcr_12w = 100.0 * np.mean((best_chg_pct <= -30.0) | ((best_chg_pct < 20.0) & (pfs_m >= 12.0 * 7.0 / 30.4375)))
 
-    # KM median PFS & 12-month PFS accounting for right-censoring
-    # High-resolution grid (step ~0.017 m) preserves exact 56-day (1.840 m) q8w step timing
     exact_q8w_m = np.arange(0.0, censor_months * 30.4375 + 0.1, 56.0) / 30.4375
     t_grid = np.unique(np.concatenate([np.linspace(0.0, censor_months, 1441), exact_q8w_m[exact_q8w_m <= censor_months]]))
     km = km_curve(pfs_m, progressed, t_grid)
@@ -650,7 +644,7 @@ def evaluate_endpoints(
 
 
 def km_curve(times: np.ndarray, events: np.ndarray, t_grid: np.ndarray) -> np.ndarray:
-    """Standard right-censored Kaplan-Meier survival estimator."""
+    """Kaplan-Meier survival estimator."""
     order = np.argsort(times)
     st = times[order]
     se = events[order]
@@ -675,11 +669,10 @@ def km_curve(times: np.ndarray, events: np.ndarray, t_grid: np.ndarray) -> np.nd
 def prcc_spearman(X: np.ndarray, y: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray, float]:
     """
     Compute:
-      1. Standard Partial Rank Correlation Coefficients (PRCC; Marino et al. 2008)
-         via Pearson correlation of OLS rank residuals.
+      1. Standard Partial Rank Correlation Coefficients via Pearson correlation.
       2. Semi-partial Rank Correlation Coefficients (SRCC; part correlation)
          guaranteed to satisfy sum(sr_i^2) <= R^2 <= 1.0 for independent inputs.
-      3. Rank regression R^2.
+      3. regression R^2.
     """
     from scipy.stats import t as t_dist, rankdata, pearsonr
     n, k = X.shape
@@ -715,22 +708,25 @@ def prcc_spearman(X: np.ndarray, y: np.ndarray) -> Tuple[np.ndarray, np.ndarray,
 
 
 def strip_arrays(d: Dict[str, Any]) -> Dict[str, Any]:
-    """Remove large numpy arrays for clean JSON export."""
     return {k: v for k, v in d.items() if not isinstance(v, np.ndarray)}
 
 
 # =============================================================================
-# MAIN EXECUTION
+# EXECUTION
 # =============================================================================
+"""this is supposed to be revision of earlier, flawed code
+(like using surrogate integration which approximates too much instead of actual integration)
+and also adding some new stuff likle nested ablations and OAT analysis and such"""
+
 def main():
     t_start_all = time.perf_counter()
     p = m4.Phase4CRTCisplatinParams()
     results: Dict[str, Any] = {}
 
     # -------------------------------------------------------------------------
-    # TASK 1: KROGH-VS.-SURROGATE FIDELITY AUDIT & BENCHMARK
+    # TASK 1
     # -------------------------------------------------------------------------
-    print("[Task 1] Running Krogh-vs.-Surrogate fidelity audit...", flush=True)
+    print("running [Task 1]...", flush=True)
     phi_grid = np.linspace(0.0, 1.0, 50)
     D = 2.0
     a_ref = p.alpha_H * p.OER_alpha_m  # 0.324 Gy^-1 (fully aerobic linear coeff)
@@ -767,7 +763,6 @@ def main():
             "fitted_RMSE": float(np.sqrt(np.mean((sf_fit - sf_k) ** 2))),
         }
 
-    # Runtime benchmark for 33 x 65 = 2,145 exact vectorized Krogh evals
     rng_bench = np.random.default_rng(0)
     phi_bench = rng_bench.uniform(0.0, 1.0, (33, 65))
     t0 = time.perf_counter()
@@ -779,9 +774,9 @@ def main():
     print(f"  -> 2,145 exact Krogh evals: {bench_ms:.2f} ms | RMSE(Rc=5um)={task1['repo_Rc_5um']['RMSE']*100:.2f}% | RMSE(Rc=8um)={task1['prompt_Rc_8um']['RMSE']*100:.2f}%", flush=True)
 
     # -------------------------------------------------------------------------
-    # TASK 2: DISCRETE q8w RECIST 1.1 VS. CONTINUOUS VOLUMETRIC (+ EXACT KROGH)
+    # TASK 2
     # -------------------------------------------------------------------------
-    print("[Task 2] Evaluating q8w RECIST 1.1 vs. continuous volumetric on N=65 (seed=42)...", flush=True)
+    print("running [Task 2]...", flush=True)
     pts_42 = sample_provencio_patients(65, np.random.default_rng(42))
 
     sim_42_krogh = simulate_batch_18ode(pts_42, rt_mode="krogh_exact", horizon_weeks=104.0, dt=0.25)
@@ -796,7 +791,6 @@ def main():
     print(f"  -> Exact Krogh Continuous: ORR={ep_cont_krogh['ORR']:.1f}%, CR={ep_cont_krogh['CR']:.1f}%, mPFS={ep_cont_krogh['mPFS']:.2f}m, 12mPFS={ep_cont_krogh['PFS12']:.1f}%", flush=True)
     print(f"  -> Surrogate   q8w RECIST: ORR={ep_q8w_surr['ORR']:.1f}%, CR={ep_q8w_surr['CR']:.1f}%, mPFS={ep_q8w_surr['mPFS']:.2f}m, 12mPFS={ep_q8w_surr['PFS12']:.1f}%", flush=True)
 
-    # Check if u1 calibration needed (if q8w mPFS outside [11.0, 12.6] months)
     u1_calib_info: Dict[str, Any] = {"needed": False, "u1_used": 1.0}
     if not (11.0 <= ep_q8w_krogh["mPFS"] <= 12.6):
         u1_calib_info["needed"] = True
@@ -816,14 +810,14 @@ def main():
         "u1_calibration_check": u1_calib_info,
     }
 
-    # Check single-patient RT-window Phi_norm plateau & Krogh pO2 bounds for Task 3
+  
     vrb_sp, cis_sp, rt_sp = m4.generate_provencio_full_schedule(1.78)
     res_sp = m4.simulate_phase4_crt_cisplatin_trajectory(p, vrb_sp, cis_sp, rt_sp, horizon_hours=26*168.0, dt=0.1, compute_subpopulations=False)
     mask_rt = (res_sp.time_weeks >= 6.0) & (res_sp.time_weeks <= 12.5)
     phi_mean_rt = float(np.mean(res_sp.Phi_norm[mask_rt]))
     phi_med_rt = float(np.median(res_sp.Phi_norm[mask_rt]))
     phi_max_rt = float(np.max(res_sp.Phi_norm[mask_rt]))
-    phi_thresh = 0.50  # Unified mechanistic vascular normalization threshold (aligned across Fig 3A, legend & JSON)
+    phi_thresh = 0.50 
 
     def _krogh_bounds(phi_val):
         pc = p.p_cap_base * (1.0 + p.eta_ox * phi_val)
@@ -856,9 +850,9 @@ def main():
     }
 
     # -------------------------------------------------------------------------
-    # TASK 4: 200 REPLICATED VIRTUAL TRIALS (M=200 x N=65 = 13,000 PATIENTS)
+    # TASK 4
     # -------------------------------------------------------------------------
-    print("[Task 4] Running 200 replicated virtual trials (N=65 each, 13,000 patients total, exact Krogh)...", flush=True)
+    print("running [Task 4]...", flush=True)
     t0_vpc = time.perf_counter()
     M_trials = 200
     N_per = 65
@@ -908,7 +902,6 @@ def main():
                 all_in_repo &= in_ci
         vpc_summary[k] = entry
 
-    # Also compute coverage vs prompt PFS CI [8.3, 15.3]
     mpfs_arr = np.array(vpc_records["mPFS"])
     vpc_summary["mPFS"]["prompt_ci"] = [8.3, 15.3, 11.8]
     vpc_summary["mPFS"]["prompt_ci_coverage_pct"] = float(100.0 * np.mean((mpfs_arr >= 8.3) & (mpfs_arr <= 15.3)))
@@ -925,12 +918,12 @@ def main():
         "joint_coverage_all9_repo_pct": float(100.0 * np.mean(all_in_repo)),
         "endpoints": vpc_summary,
     }
-    print(f"  -> Done in {time.perf_counter()-t0_vpc:.1f}s | Joint coverage (all 9): {100.0*np.mean(all_in_repo):.1f}% | ORR med={vpc_summary['ORR']['median']:.1f}%, mPFS med={vpc_summary['mPFS']['median']:.2f}m", flush=True)
+    print(f"  {100.0*np.mean(all_in_repo):.1f}% | ORR med={vpc_summary['ORR']['median']:.1f}%, mPFS med={vpc_summary['mPFS']['median']:.2f}m", flush=True)
 
     # -------------------------------------------------------------------------
-    # TASK 5: 4-TIER NESTED NULL-MODEL ABLATION & RT TIMING EXPERIMENT
+    # TASK 5
     # -------------------------------------------------------------------------
-    print("[Task 5] Running 4-tier ablation & Day-1 vs. Week-6 RT timing (N=65, seed=42)...", flush=True)
+    print("running [Task 5]...", flush=True)
     ablation = {}
     for tier_name, mode in [
         ("Tier1_Null_14ODE_StaticHypoxia_NoPSI", "tier1_null"),
@@ -977,9 +970,9 @@ def main():
     }
 
     # -------------------------------------------------------------------------
-    # TASK 6A: EXTERNAL HELD-OUT VALIDATION — CAMERINI ET AL. (MOVE 2015)
+    # TASK 6 for MOVE trial
     # -------------------------------------------------------------------------
-    print("[Task 6A] Running Camerini et al. (MOVE 2015) external validation (200 x 43 = 8,600 patients)...", flush=True)
+    print("running [Task 6A]...", flush=True)
     t0_cam = time.perf_counter()
     M_cam, N_cam = 200, 43
     batch_cam = 40  # 1,720 patients per batch
@@ -992,7 +985,6 @@ def main():
             sl = slice(ti * N_cam, (ti + 1) * N_cam)
             pts_sub = {k: v[sl] for k, v in pts_c.items()}
             sim_sub = {"t_hours": sim_c["t_hours"], "V": sim_c["V"][:, sl], "CIRC": sim_c["CIRC"][:, sl], "Phi": sim_c["Phi"][:, sl]}
-            # Zero-tuning external check: evaluate raw trajectory (no Provencio CRT scar floor) and scarred
             ep_c = evaluate_endpoints(sim_sub, pts_sub, mode="q8w_recist", censor_months=12.0, use_scar=False)
             for k in cam_records:
                 cam_records[k].append(ep_c[k])
@@ -1015,9 +1007,9 @@ def main():
     print(f"  -> Done in {time.perf_counter()-t0_cam:.1f}s | ORR med={cam_summary['ORR']['median']:.1f}%, DCR_12w med={cam_summary['DCR_12w']['median']:.1f}%, mPFS med={cam_summary['mPFS']['median']:.2f}m, G34 med={cam_summary['G34_all']['median']:.1f}%", flush=True)
 
     # -------------------------------------------------------------------------
-    # TASK 6B: MYELOSUPPRESSION OAT (+/-25%) & 500-SAMPLE LHS PRCC / SRCC
+    # TASK 6 but for OAT
     # -------------------------------------------------------------------------
-    print("[Task 6B] Running myelosuppression OAT (+/-25%) & 500-sample LHS PRCC/SRCC...", flush=True)
+    print("running [Task 6B]...", flush=True)
     sens_params = ["IC50_cis", "IC50_vrb_tox", "gamma_fb", "k_tr", "ANC_0"]
     oat_results = {}
     base_g34_ind = ep_q8w_krogh["G34_ind"]
@@ -1101,7 +1093,7 @@ def main():
     print(f"  -> PRCC Marino2008 (R^2={r2_all:.4f}, sum^2={np.sum(prcc_all**2):.3f}): " + ", ".join(f"{sens_params[i]}={prcc_all[i]:+.3f}" for i in range(5)), flush=True)
 
     # -------------------------------------------------------------------------
-    # SAVE SINGLE SOURCE OF TRUTH OUTPUTS
+    # SAVE OUTPUTS
     # -------------------------------------------------------------------------
     with open(os.path.join(RESULTS_DIR, "revision_results.json"), "w") as f:
         json.dump(results, f, indent=2)
