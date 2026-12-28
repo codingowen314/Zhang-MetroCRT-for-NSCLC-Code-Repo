@@ -1,5 +1,5 @@
 """
-04_validate_tempo_lung.py
+04_benchmark_tempo_lung.py
 =========================
 Reproduces Figure 1 and the TEMPO LUNG (N=167) Phase 3 external validation
 benchmark table, saving outputs to `figures/` and `results/results_summary.json`.
