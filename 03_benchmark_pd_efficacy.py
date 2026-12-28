@@ -1,5 +1,5 @@
 """
-pd_efficacy_submodel_validation.py
+pd_efficacy_submodel_benchmarking.py
 ==================================
 Pharmacodynamic (PD) Efficacy submodel benchmark
 
