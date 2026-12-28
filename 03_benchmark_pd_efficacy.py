@@ -1,57 +1,44 @@
 """
 pd_efficacy_submodel_validation.py
 ==================================
-Pharmacodynamic (PD) Efficacy Sub-Model Validation Pipeline for Metronomic
-Oral Vinorelbine in Non-Small Cell Lung Cancer (NSCLC) & Malignant Pleural Mesothelioma.
+Pharmacodynamic (PD) Efficacy submodel benchmark
 
-Clinical Trial Reference:
--------------------------
-Barlesi F, et al. Phase Ia/Ib trial of metronomic oral vinorelbine in non-small
-cell lung cancer and malignant pleural mesothelioma (TEMPO LUNG).
-Cancer Chemother Pharmacol. 2010.
-
-Biological Model Reference:
----------------------------
-Ciccolini J, Barbolosi D, Meille C, Pasquier E, André N, et al.
-Pharmacokinetics and Pharmacodynamics-Based Mathematical Modeling Identifies
-an Optimal Protocol for Metronomic Chemotherapy. Cancer Res. 2017;77(17):4723-4733.
-
-Validation Pipeline Overview:
+Overview:
 -----------------------------
-  1. BASE MODEL CORE:
-     - PDEfficacyParams configuration dataclass with nominal constants and physiological bounds.
-     - Ciccolini 6-compartment ODE vector system (y1 through y6).
-     - Numerical integration setup with scipy.integrate.solve_ivp.
+  1. base model consists of:
+     - PDEfficacyParams configuration dataclass
+     - Ciccolini 6-compartment ODE system (y1 through y6).
+     - integration 
 
-  2. VIRTUAL COHORT GENERATION (N=30 Evaluable Patients):
-     - Mirroring Barlesi Phase Ia/Ib RCT baseline demographics:
+  2. VPC (N=30)
+     - taking the TEMPO LUNG trial demographics:
        * Mean Age: 67 years (range: 33-82)
        * Initial Tumor Burden (ITB, longest diameter sum): Mean 72.25 mm (range: 27-217 mm)
        * Neutrophil-to-Lymphocyte Ratio (NLR): Mean 5.68 (range: 1.61-19.12)
        * ECOG Performance Status: 0 (31%), 1 (55%), 2 (14%)
        * Predictive Composite Score: L = -NLR + 129 * ITB^(1/7)
-     - Block-by-block text comments explaining statistical distributions and covariate assignments.
+  
 
-  3. MONTE CARLO INTER-INDIVIDUAL VARIABILITY (IIV) SAMPLING:
-     - Efficacy parameter distributions sampled across cohort:
+  3. MONTE CARLO SAMPLING:
+     - Efficacy params distributions :
        * a1 (Cytotoxic repair parameter): Mean = 447, RSE = 22% [95% CI: 254.25 - 639.75]
        * b1 (Cytotoxic saturation constant): Mean = -2.24, RSE = 70% [95% CI: -5.31 - 0.83]
        * a2 (Endothelial damage/repair constant): Mean = 0.155, RSE = 23% [95% CI: 0.085 - 0.225]
-       * lambda (Innate Gompertzian growth rate): Mean = 0.00262, RSE = 8% [95% CI: 0.00221 - 0.00303]
-       * y4(0) (Initial tumor volume condition): Mean = 27.1, RSE = 8% [95% CI: 22.85 - 31.35]
+       * lambda (Gompertzian growth rate): Mean = 0.00262, RSE = 8% [95% CI: 0.00221 - 0.00303]
+       * y4(0) (Initial tumor volume ): Mean = 27.1, RSE = 8% [95% CI: 22.85 - 31.35]
        * Fixed parameters: c1=0, c2=0, b2=0, K=2000 mm^3, res=0.0213, u1=1.0, u2=1.0, R=1.0, tau=168 h.
 
-  4. 6-MONTH THERAPEUTIC REGIMEN SIMULATION (60-30-60 mg OVTP Schedule):
+  4. THERAPEUTIC REGIMEN (60-30-60 mg OVTP Schedule):
      - Metronomic weekly schedule: Day 1 (0h): 60 mg, Day 2 (24h): 30 mg, Day 4 (72h): 60 mg.
      - Repeated weekly across 26 weeks (4,368 hours).
 
-  5. RECIST 1.1 EXTRACTION & CONFIDENCE INTERVAL ANALYSIS:
+  5. EXTRACTION AND BENCHMARKING:
      - Progression-Free Survival (PFS): Median between 6.0 and 16.9 weeks (Target: 11.0 weeks).
      - Disease Control Rate (DCR): Between 57.1% and 88.9% (Target: 73.0% = 13% PR + 60% SD).
      - Objective Response Rate (ORR): Between 1.0% and 25.0% (Target: 13.0% PR).
 
-  6. MULTI-PANEL PUBLICATION DIAGNOSTICS:
-     - Spaghetti plots, RECIST waterfall plot, Kaplan-Meier PFS curve, and Forest benchmark plot.
+  6. GRAPH:
+     - Spaghetti plots, waterfall plot, Kaplan-Meier PFS curve, and Forest benchmark plot.
 """
 
 from dataclasses import dataclass, asdict
@@ -64,17 +51,16 @@ import matplotlib.pyplot as plt
 
 
 # =============================================================================
-# SECTION 1: BASE PD EFFICACY SUB-MODEL CORE
+# 1: BASE MODEL
 # =============================================================================
 
 @dataclass(frozen=True)
 class PDEfficacyParams:
     """
-    Structured configuration block holding all biological, pharmacokinetic,
-    and pharmacodynamic constants for the Ciccolini PD Efficacy Sub-Model.
+    config block
     """
 
-    # Pharmacokinetic Parameters (Oral Vinorelbine Disposition)
+    # Vinorelbine oral PK
     Cl: float = 41.9            # Systemic clearance (L/h)
     V: float = 22.2             # Central volume of distribution (L)
     F: float = 0.360            # Absolute oral bioavailability fraction (36%)
@@ -86,18 +72,18 @@ class PDEfficacyParams:
     c1: float = 0.0             # Activation threshold for tumor cytotoxicity (mg/L, fixed c1 = 0)
     c2: float = 0.0             # Activation threshold for endothelial damage (mg/L, fixed c2 = 0)
 
-    # Chemosensitivity & Cellular Repair Parameters (a1, b1, a2, b2)
+    # Chemosensitivity & Repair (a1, b1, a2, b2)
     a1: float = 447.0           # Cytotoxic repair rate / sensitivity constant on cancer cells (mean = 447)
     b1: float = -2.24           # Non-linear saturation parameter for cancer repair (mean = -2.24)
     a2: float = 0.155           # Endothelial cell damage / repair rate constant (mean = 0.155)
     b2: float = 0.0             # Non-linear saturation parameter for endothelial cells (fixed b2 = 0)
 
-    # Tumor Growth & Vascular Support Constants
+    # Tumor Growth 
     lambda_growth: float = 0.00262  # Innate Gompertzian growth constant multiplier (mean = 0.00262 1/h)
     K: float = 2000.0               # Gompertzian carrying capacity (mathematically fixed at 2,000 mm^3)
     R: float = 1.0                  # Baseline endothelial renewal and vascular recovery rate (fixed R = 1.0 1/h)
 
-    # Resistance & Efficacy Scaling Parameters
+    # Resistance & Efficacy Scaling
     res: float = 0.0213         # Resistance emergence constant dampening tumor cell kill (fixed res = 0.0213)
     u1: float = 1.0             # Efficacy scaling factor converting cytotoxic damage y2 to kill rate N1
     u2: float = 1.0             # Efficacy scaling factor converting antiangiogenic damage y3 to kill rate N2
@@ -108,8 +94,9 @@ class PDEfficacyParams:
 
     def get_u(self, t: float) -> float:
         """
-        Computes the instantaneous drug input flux u(t) in mg/h.
-        If a custom dosing function is provided, evaluates u_func(t).
+        instantaneous drug input flux u(t) in mg/h.
+        Note that you can swap out regimens.
+        If custom dosing function is provided, evaluates u_func(t).
         Otherwise returns baseline infusion rate u_infusion.
         """
         if self.u_func is not None:
@@ -117,7 +104,6 @@ class PDEfficacyParams:
         return max(0.0, float(self.u_infusion))
 
     def to_dict(self) -> Dict[str, Any]:
-        """Exports configuration constants as a structured Python dictionary."""
         return asdict(self)
 
 
@@ -127,26 +113,23 @@ def system(
     params: Union[PDEfficacyParams, Dict[str, Any]],
 ) -> np.ndarray:
     """
-    Vector-based ODE system for the Ciccolini Tumor-Angiogenesis PD Efficacy Sub-Model.
+   
+    State Vectors:
+        y[0] -> y1 : central plasma drug concentration (mg/L)
+        y[1] -> y2 : Cytotoxic damage on cancer cells (arbitrary units)
+        y[2] -> y3 : Antiangiogenic damage on endothelial cells (arbitrary units)
+        y[3] -> y4 : Macroscopic tumor burden (tumor volume, mm^3)
+        y[4] -> y5 : endothelial support capacity (normalized, 0 to 1)
+        y[5] -> y6 : chemoresistance index
 
-    SciPy-compliant signature: system(t, y, params) -> dy/dt
-
-    State Vector Compartments:
-        y[0] -> y1 : Pharmacokinetic driver / central plasma drug concentration (mg/L)
-        y[1] -> y2 : Cytotoxic damage / effect on cancer cells (arbitrary units)
-        y[2] -> y3 : Antiangiogenic damage / effect on endothelial cells (arbitrary units)
-        y[3] -> y4 : Macroscopic tumor burden dynamics (tumor volume, mm^3)
-        y[4] -> y5 : Vascular network dynamics / endothelial support capacity (normalized, 0 to 1)
-        y[5] -> y6 : Cumulative emergence of chemoresistance index
-
-    Mathematical Bounds & Physiological Constraints:
+    Bounds:
         - y1 >= 0.0        : Drug plasma concentration cannot be negative.
         - y2 >= 0.0        : Cytotoxic damage accumulation is non-negative.
         - y3 >= 0.0        : Antiangiogenic damage accumulation is non-negative.
-        - 1e-12 <= y4 <= K : Tumor volume is bounded strictly above zero (to prevent log singularities)
-                             and constrained by theoretical Gompertzian carrying capacity K = 2,000 mm^3.
+        - 1e-12 <= y4 <= K : Tumor volume is bounded above zero (to prevent log singularities)
+                             and constrained by carrying capacity K = 2,000 mm^3.
         - 0.0 <= y5 <= 1.0 : Vascular support is normalized between 0 (complete shutdown) and 1 (fully intact).
-        - y6 >= 0.0        : Chemoresistance index increases monotonically from 0.0.
+        - y6 >= 0.0        : Chemoresistance index increases from 0.0.
 
     Parameters:
         t (float): Current simulation time in hours.
@@ -192,7 +175,7 @@ def system(
         u2 = params.u2
         u_t = params.get_u(t)
 
-    # Numerical safeguards and physiological bounds
+    # physiological bounds
     y1_safe = max(0.0, y1_pk)
     y2_safe = max(0.0, y2_cyto)
     y3_safe = max(0.0, y3_angio)
@@ -245,7 +228,7 @@ def run_simulation(
     num_points: int = 1500,
     solver_method: str = "LSODA",
 ) -> Tuple[Any, PDEfficacyParams]:
-    """Sets up and integrates the nominal ODE system using scipy.integrate.solve_ivp."""
+    """Sets up and integrates the ODE system."""
     if params is None:
         params = PDEfficacyParams()
 
@@ -275,19 +258,15 @@ def run_simulation(
 
 
 # =============================================================================
-# SECTION 2: VIRTUAL COHORT GENERATION (BARLESI PHASE Ia/Ib DEMOGRAPHICS)
+# SECTION 2: VPC
 # =============================================================================
 
 @dataclass
 class VirtualPatientCohort:
-    """
-    Data container holding individual baseline demographic covariates,
-    pharmacodynamic parameters with inter-individual variability (IIV),
-    and simulation outputs for N=30 evaluable virtual patients.
-    """
+
     N: int                              # Cohort sample size (N=30)
     age: np.ndarray                     # Patient age (years)
-    itb: np.ndarray                     # Initial tumor burden (longest diameter sum, mm)
+    itb: np.ndarray                     # Initial tumor size (longest diameter sum, mm)
     nlr: np.ndarray                     # Baseline neutrophil-to-lymphocyte ratio
     ecog: np.ndarray                    # ECOG performance status (0, 1, or 2)
     L_score: np.ndarray                 # Barlesi predictive composite score
@@ -303,9 +282,8 @@ def generate_virtual_cohort(
     random_seed: int = 1,
 ) -> VirtualPatientCohort:
     """
-    Generates a virtual cohort of N=30 evaluable cancer patients mirroring the
-    baseline demographics and inter-individual variability reported in the
-    Barlesi Phase Ia/Ib metronomic oral vinorelbine trial (TEMPO LUNG).
+    Generates a VPC of N=30 patients acc. to the
+    demographics and IIV TEMPO LUNG trial.
 
     Parameters:
         N (int): Number of virtual patients to generate (default: 30 evaluable patients).
@@ -319,7 +297,7 @@ def generate_virtual_cohort(
     # -------------------------------------------------------------------------
     # BLOCK 1: Age Covariate Assignment
     # -------------------------------------------------------------------------
-    # In the Barlesi Phase Ia/Ib RCT (cite [14]), the patient cohort presented a
+    # In the trial, the patient cohort presented a
     # Mean Age of 67.0 years with an observed clinical range of [33, 82] years.
     # We assign Age following a truncated Gaussian distribution centered at mu = 67.0
     # with standard deviation sigma = 8.5 years, bounded strictly between 33 and 82 years.
@@ -330,7 +308,7 @@ def generate_virtual_cohort(
     # -------------------------------------------------------------------------
     # Baseline macroscopic tumor burden (ITB, sum of longest diameters in mm) exhibits
     # a highly right-skewed lognormal distribution across solid tumor patient cohorts.
-    # In Barlesi et al., Mean ITB = 72.25 mm with an observed clinical range of [27, 217] mm.
+    # In the trial, Mean ITB = 72.25 mm with an observed clinical range of [27, 217] mm.
     # We parameterize the underlying normal distribution in log-space:
     #   mu_log = ln(mean) - 0.5 * sigma_log^2
     # Setting sigma_log = 0.45 preserves the population arithmetic mean of 72.25 mm.
@@ -343,15 +321,15 @@ def generate_virtual_cohort(
     # -------------------------------------------------------------------------
     # Systemic inflammatory status is indexed via the baseline Neutrophil-to-Lymphocyte
     # Ratio (NLR), a validated clinical prognostic marker in lung cancer and mesothelioma.
-    # Barlesi RCT reported Mean NLR = 5.68 with an observed range of [1.61, 19.12].
-    # We model NLR using a right-skewed lognormal distribution with sigma_log = 0.50,
+    # TEMPO LUNG RCT reported Mean NLR = 5.68 with an observed range of [1.61, 19.12].
+    # model NLR using a right-skewed lognormal distribution with sigma_log = 0.50,
     # ensuring positive physiological bounds and matching population centrality.
     sigma_nlr = 0.50
     mu_nlr_log = np.log(5.68) - 0.5 * (sigma_nlr ** 2)
     nlr = np.clip(rng.lognormal(mean=mu_nlr_log, sigma=sigma_nlr, size=N), 1.61, 19.12)
 
     # -------------------------------------------------------------------------
-    # BLOCK 4: ECOG Performance Status Assignment
+    # BLOCK 4: ECOG 
     # -------------------------------------------------------------------------
     # ECOG Performance Status (PS) quantifies patient functional capacity:
     #   ECOG 0 : Fully active, asymptomatic (31% in Barlesi trial)
@@ -363,16 +341,16 @@ def generate_virtual_cohort(
     ecog = rng.choice([0, 1, 2], size=N, p=ecog_probs)
 
     # -------------------------------------------------------------------------
-    # BLOCK 5: Barlesi Predictive Composite Score L
+    # BLOCK 5: Predictive Composite Score L
     # -------------------------------------------------------------------------
-    # Barlesi et al. (cite [14]) derived a multi-parametric predictive composite score L
+    # Barlesi et al., the organizers of TEMPO LUNG trial, derived a multi-parametric predictive composite score L
     # integrating baseline inflammatory status (NLR) and non-linear tumor burden scaling:
     #   L = -NLR + 129 * (ITB)^(1/7)
     # Higher composite scores correlate with superior chemosensitivity and prolonged PFS.
     L_score = -nlr + 129.0 * (itb ** (1.0 / 7.0))
 
     # -------------------------------------------------------------------------
-    # BLOCK 6: Monte Carlo Sampling of PD Parameters (Inter-Individual Variability)
+    # BLOCK 6: IIV
     # -------------------------------------------------------------------------
     # 1. a1 (Cytotoxic repair parameter on cancer cells):
     #    Mean = 447, RSE = 22% -> SD = 447 * 0.22 = 98.34.
@@ -420,7 +398,7 @@ def generate_virtual_cohort(
 
 
 # =============================================================================
-# SECTION 3: 6-MONTH THERAPEUTIC REGIMEN SIMULATION (60-30-60 mg OVTP SCHEDULE)
+# SECTION 3: SIMULATION (60-30-60 mg OVTP SCHEDULE)
 # =============================================================================
 
 def simulate_cohort_ovtp(
@@ -428,24 +406,7 @@ def simulate_cohort_ovtp(
     total_weeks: float = 26.0,  # 6-month simulation horizon (26 weeks / 182 days)
     dt: float = 0.2,            # Numerical integration step size in hours
 ) -> Dict[str, Any]:
-    """
-    Simulates the 60-30-60 mg metronomic oral vinorelbine protocol (OVTP)
-    for the virtual cohort over a 6-month horizon (26 weeks / 4,368 hours).
-
-    OVTP Schedule (Repeated Weekly, tau = 168 hours):
-      - Day 1 (t = 0 h)  : 60 mg oral vinorelbine
-      - Day 2 (t = 24 h) : 30 mg oral vinorelbine
-      - Day 4 (t = 72 h) : 60 mg oral vinorelbine
-      Total weekly cumulative dose: 150 mg
-
-    Parameters:
-        cohort (VirtualPatientCohort): Virtual patient demographic and PD parameter set.
-        total_weeks (float): Duration of treatment in weeks (default: 26.0 weeks = 6 months).
-        dt (float): Time step in hours for high-precision forward integration (default: 0.2 h).
-
-    Returns:
-        Dict[str, Any]: Dictionary containing simulation grids, tumor trajectories, and clinical timelines.
-    """
+ 
     N = cohort.N
     total_hours = total_weeks * 168.0
     t_grid = np.arange(0, total_hours + dt / 2, dt)
@@ -562,12 +523,11 @@ def simulate_cohort_ovtp(
 
 
 # =============================================================================
-# SECTION 4: RECIST 1.1 EXTRACTION FUNCTION & CONFIDENCE INTERVAL ANALYSIS
+# SECTION 4: ENDPOINTS AND CI
 # =============================================================================
 
 @dataclass
 class EfficacyValidationResults:
-    """Structured container holding all computed clinical efficacy endpoints."""
     N: int                              # Evaluated cohort size
     median_pfs_weeks: float             # Median Progression-Free Survival (weeks)
     pfs_ci_95: Tuple[float, float]      # 95% Confidence Interval for median PFS (weeks)
@@ -589,28 +549,6 @@ class EfficacyValidationResults:
 def extract_recist_endpoints(
     sim_data: Dict[str, Any],
 ) -> EfficacyValidationResults:
-    """
-    Extracts RECIST 1.1 efficacy endpoints from simulated virtual patient trajectories.
-
-    RECIST 1.1 Clinical Definitions:
-      1. Baseline Measurement: Longest diameter sum at Week 0 (ITB).
-      2. Periodic CT Follow-up Scans: Scheduled clinical imaging at Weeks 0, 6, 11, 16, 21, 26.
-      3. Tumor Nadir: Smallest tumor measurement recorded on study up to evaluation visit.
-      4. Complete Response (CR): Complete disappearance of target lesions (-100% change).
-      5. Partial Response (PR): >= 30% reduction in sum of diameters relative to baseline.
-      6. Progressive Disease (PD): >= 20% increase in sum of diameters relative to nadir
-         AND an absolute increase >= 5 mm.
-      7. Stable Disease (SD): Neither sufficient shrinkage for PR nor sufficient growth for PD.
-      8. Objective Response Rate (ORR): Proportion of patients achieving CR or PR.
-      9. Disease Control Rate (DCR): Proportion of patients achieving CR, PR, or SD.
-      10. Progression-Free Survival (PFS): Time (weeks) from start of therapy to documented PD or end of study.
-
-    Parameters:
-        sim_data (Dict[str, Any]): Output dictionary from simulate_cohort_ovtp.
-
-    Returns:
-        EfficacyValidationResults: Structured validation endpoints and confidence intervals.
-    """
     cohort: VirtualPatientCohort = sim_data["cohort"]
     N = cohort.N
     dt: float = sim_data["dt"]
@@ -656,7 +594,7 @@ def extract_recist_endpoints(
 
         pfs_times[i] = progression_week
 
-        # 3. Categorize Best Overall Response (BOR) according to RECIST 1.1 criteria
+        # 3. Categorize Best Overall Response (BOR)
         if best_pct_change <= -100.0:
             bor = "CR"
         elif best_pct_change <= -30.0:
@@ -680,7 +618,7 @@ def extract_recist_endpoints(
     median_pfs = float(np.median(pfs_times))
 
     # -------------------------------------------------------------------------
-    # Statistical Confidence Interval Analysis (95% CI)
+    # CI analysis
     # -------------------------------------------------------------------------
     # Wilson Score Interval for binomial proportions (ORR and DCR)
     z = 1.96
@@ -719,7 +657,7 @@ def extract_recist_endpoints(
 
 
 # =============================================================================
-# SECTION 5: PUBLICATION-GRADE VALIDATION VISUALIZATION
+# SECTION 5: FIGURE
 # =============================================================================
 
 def plot_validation_diagnostics(
@@ -729,12 +667,10 @@ def plot_validation_diagnostics(
     show_plot: bool = False,
 ) -> plt.Figure:
     """
-    Generates a 4-panel publication-grade validation dashboard comparing
-    virtual cohort simulations to Barlesi Phase Ia/Ib RCT clinical benchmarks:
       1. Top-Left: Individual virtual patient tumor diameter trajectories (spaghetti plot)
-      2. Top-Right: RECIST 1.1 Waterfall plot of best tumor shrinkage from baseline
+      2. Top-Right: Waterfall plot of best tumor shrinkage from baseline
       3. Bottom-Left: Kaplan-Meier Progression-Free Survival (PFS) probability curve
-      4. Bottom-Right: Forest plot benchmark comparing Model Outputs vs. Barlesi RCT targets & 95% CIs
+      4. Bottom-Right: Forest plot benchmark comparing Model Outputs vs. Barlesi aka TEMPO LUNG trial targets & 95% CIs
 
     Parameters:
         sim_data (Dict[str, Any]): Simulation trajectory output dictionary.
@@ -743,7 +679,7 @@ def plot_validation_diagnostics(
         show_plot (bool): Whether to display the plot interactively.
 
     Returns:
-        matplotlib.figure.Figure: Generated matplotlib Figure object.
+        matplotlib.figure.Figure
     """
     t_weeks = sim_data["t_weeks"]
     diam_all = sim_data["diam_trajectories"]
@@ -771,7 +707,7 @@ def plot_validation_diagnostics(
     color_pd = "#C62828"  # Red
 
     # -------------------------------------------------------------------------
-    # Panel 1 (Top-Left): Individual Tumor Diameter Spaghetti Plot
+    # Panel 1 
     # -------------------------------------------------------------------------
     ax_spag = axes[0, 0]
     for i in range(N):
@@ -793,7 +729,7 @@ def plot_validation_diagnostics(
     ax_spag.legend(loc="upper right", framealpha=0.95)
 
     # -------------------------------------------------------------------------
-    # Panel 2 (Top-Right): RECIST 1.1 Waterfall Plot
+    # Panel 2
     # -------------------------------------------------------------------------
     ax_water = axes[0, 1]
     sorted_indices = np.argsort(results.max_shrinkage_pct)[::-1]  # Highest growth to lowest shrinkage
@@ -816,7 +752,7 @@ def plot_validation_diagnostics(
     ax_water.legend(loc="upper left", framealpha=0.95)
 
     # -------------------------------------------------------------------------
-    # Panel 3 (Bottom-Left): Kaplan-Meier Progression-Free Survival (PFS)
+    # Panel 3
     # -------------------------------------------------------------------------
     ax_km = axes[1, 0]
     pfs_timeline = np.sort(np.unique(np.concatenate([[0.0], results.pfs_times_weeks, [26.0]])))
@@ -845,7 +781,7 @@ def plot_validation_diagnostics(
     ax_km.legend(loc="upper right", framealpha=0.95)
 
     # -------------------------------------------------------------------------
-    # Panel 4 (Bottom-Right): Forest Plot Benchmark (Model vs. Barlesi RCT)
+    # Panel 4
     # -------------------------------------------------------------------------
     ax_forest = axes[1, 1]
     endpoints = [
@@ -860,12 +796,12 @@ def plot_validation_diagnostics(
     sim_ci_low = [results.pfs_ci_95[0], results.dcr_ci_95[0], results.orr_ci_95[0]]
     sim_ci_high = [results.pfs_ci_95[1], results.dcr_ci_95[1], results.orr_ci_95[1]]
 
-    # Barlesi Clinical Trial Target Points and CIs
+    # Trial Target Points and CIs
     rct_values = [11.0, 73.0, 13.0]
     rct_ci_low = [6.0, 57.1, 1.0]
     rct_ci_high = [16.9, 88.9, 25.0]
 
-    # Plot Barlesi RCT Benchmark
+    # Plot TEMPO LUNG Benchmark
     offset = 0.12
     ax_forest.errorbar(
         rct_values,
@@ -928,7 +864,7 @@ def plot_validation_diagnostics(
     ax_forest.legend(loc="upper right", framealpha=0.95)
 
     plt.savefig(save_path, dpi=300, bbox_inches="tight")
-    print(f"Validation diagnostics chart successfully saved to: {save_path}")
+    print(f"chart successfully saved to: {save_path}")
 
     if show_plot:
         plt.show()
@@ -937,16 +873,15 @@ def plot_validation_diagnostics(
 
 
 # =============================================================================
-# SECTION 6: STANDALONE VALIDATION PIPELINE EXECUTION
+# SECTION 6: EXECUTION
 # =============================================================================
 
 def run_pd_efficacy_validation_pipeline() -> EfficacyValidationResults:
-    """Executes the full PD efficacy validation workflow and prints validation tables."""
     print("=" * 82)
     print("PD EFFICACY SUB-MODEL VALIDATION: BARLESI PHASE Ia/Ib TRIAL (TEMPO LUNG)")
     print("=" * 82)
 
-    # 1. Virtual Cohort Generation
+    # 1. VPC generation
     print("\n[STEP 1/4] Generating Virtual Patient Cohort (N=30 evaluable patients)...")
     cohort = generate_virtual_cohort(N=30, random_seed=1)
 
@@ -966,12 +901,12 @@ def run_pd_efficacy_validation_pipeline() -> EfficacyValidationResults:
     print(f"     * y4(0) (Baseline Vol.) : Mean = {np.mean(cohort.y4_0):.2f} mm^3 (RSE = 8%, 95% CI: [22.85, 31.35])")
     print(f"     * Fixed Parameters      : c1=0, c2=0, b2=0, K=2000 mm^3, res=0.0213, u1=1.0, u2=1.0, R=1.0, tau=168 h")
 
-    # 2. 6-Month Therapeutic Regimen Simulation
+    # 2. Regimen Simulation
     print("\n[STEP 2/4] Simulating 60-30-60 mg OVTP Schedule over 6-Month Horizon (26 Weeks)...")
     sim_data = simulate_cohort_ovtp(cohort=cohort, total_weeks=26.0, dt=0.2)
     print("  -> Simulation Status: SUCCESS (4,368 hours evaluated, 78 doses/patient administered)")
 
-    # 3. RECIST 1.1 Endpoint Extraction & CI Analysis
+    # 3. Endpoint Extraction
     print("\n[STEP 3/4] Extracting RECIST 1.1 Clinical Efficacy Endpoints & CI Analysis...")
     results = extract_recist_endpoints(sim_data=sim_data)
 
@@ -991,7 +926,7 @@ def run_pd_efficacy_validation_pipeline() -> EfficacyValidationResults:
     print(f"RECIST 1.1 BOR Breakdown: CR = {results.cr_count} (0%), PR = {results.pr_count} ({results.pr_count/results.N*100:.1f}%), SD = {results.sd_count} ({results.sd_count/results.N*100:.1f}%), PD = {results.pd_count} ({results.pd_count/results.N*100:.1f}%)")
     print("=" * 82)
 
-    # 4. Generate Publication Diagnostics
+    # 4. Graphing
     print("\n[STEP 4/4] Generating Multi-Panel Validation Diagnostics Figure...")
     plot_validation_diagnostics(
         sim_data=sim_data,
