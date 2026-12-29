@@ -2,19 +2,15 @@
 PK_submodel_actual.py
 ======================
 Pharmacokinetic (PK) Sub-Model for Oral Vinorelbine.
+This is a concise model-only version of the PK system found in 01. Note that this is only for
+oral vinorelbine. Adapted from Variol et al. (2002).
 
-Biological and Mathematical Overview:
--------------------------------------
-A linear three-compartment open pharmacokinetic model describing the disposition
-kinetics of oral vinorelbine in cancer patients following Variol et al. (2002).
-The architecture comprises:
   - Compartment 0 (Depot/Gut):   q_depot (Absorption site drug mass, mg)
   - Compartment 1 (Central):     q_c     (Central vascular/organ mass, mg)
   - Compartment 2 (Shallow):     q_p2    (Rapidly equilibrating tissue mass, mg)
   - Compartment 3 (Deep):        q_p3    (Slowly equilibrating, high-affinity tissue mass, mg)
 
-Governing Differential Equations:
----------------------------------
+with
   dq_depot/dt = -ka * q_depot                           (for t >= t_lag)
   dq_c/dt     = ka * q_depot - (k10 + k12 + k13)*q_c + k21*q_p2 + k31*q_p3
   dq_p2/dt    = k12*q_c - k21*q_p2
@@ -27,9 +23,6 @@ Where:
   - ka: first-order oral absorption rate constant
   - t_lag: obligatory absorption lag time
 
-References:
-  - Variol P, et al. Population pharmacokinetics of oral and intravenous vinorelbine
-    in cancer patients. Eur J Clin Pharmacol. 2002;58(5):333-344.
 """
 
 from dataclasses import dataclass, asdict
@@ -39,35 +32,27 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-# Safe fallback for numerical integration across numpy versions
 trapezoid = getattr(np, "trapezoid", getattr(np, "trapz", None))
 
 
 # =============================================================================
-# 1. PARAMETERS & CONFIGURATION
+# 1. PARAMETERS 
 # =============================================================================
 @dataclass(frozen=True)
 class VinorelbinePKParams:
-    """
-    Structured dataclass holding physiological, pharmacokinetic, and administration
-    parameters for the 3-compartment oral vinorelbine disposition model.
-    """
-    # Absolute Oral Bioavailability and Absorption Kinetics
+
     F: float = 0.360            # Absolute oral bioavailability fraction (36.0% +/- 3.1%)
     ka: float = 0.481           # First-order absorption rate constant (0.481 +/- 0.091 1/h)
     t_lag: float = 0.15         # Gastrointestinal absorption lag time (0.15 +/- 0.01 h)
 
-    # Clearance and Central Distribution Volume
     Cl: float = 41.9            # Systemic clearance (41.9 +/- 2.8 L/h, or covariate-adjusted)
     Vc: float = 22.2            # Central volume of distribution (22.2 +/- 1.5 L)
 
-    # Inter-compartmental Transfer Rate Constants (1/h) from Variol et al.
     k12: float = 1.39           # Central -> Shallow Peripheral (1.39 +/- 0.16 1/h)
     k21: float = 0.0337         # Shallow Peripheral -> Central (0.0337 +/- 0.00247 1/h)
     k13: float = 2.46           # Central -> Deep Peripheral (2.46 +/- 0.48 1/h)
     k31: float = 0.402          # Deep Peripheral -> Central (0.402 +/- 0.0351 1/h)
 
-    # Standard Clinical Oral Dose (mg)
     dose_mg: float = 60.0       # Administered nominal oral dose (mg)
 
     @property
@@ -80,12 +65,12 @@ class VinorelbinePKParams:
 
     @property
     def V2(self) -> float:
-        """Apparent distribution volume of shallow peripheral compartment (L): V2 = (k12/k21)*Vc."""
+        """Distribution volume of shallow peripheral compartment (L): V2 = (k12/k21)*Vc."""
         return (self.k12 / self.k21) * self.Vc
 
     @property
     def V3(self) -> float:
-        """Apparent distribution volume of deep peripheral compartment (L): V3 = (k13/k31)*Vc."""
+        """Distribution volume of deep peripheral compartment (L): V3 = (k13/k31)*Vc."""
         return (self.k13 / self.k31) * self.Vc
 
     @classmethod
@@ -99,26 +84,17 @@ class VinorelbinePKParams:
         fed: bool = False,          # Fed state indicator (increases absorption lag time)
         dose_mg: float = 60.0,      # Administered dose in mg
     ) -> "VinorelbinePKParams":
-        """
-        Computes individualized pharmacokinetic parameters from baseline patient covariates
-        according to the Variol population covariate relationships:
-          - Clearance: scaled by BSA, renal impairment, hepatic transaminases, and platelets.
-          - Bioavailability: adjusted by baseline ALP levels.
-          - Absorption lag time: adjusted for fasting vs. fed GI transit states.
-        """
-        # Systemic clearance covariate model
+      
+
         crcl_penalty = 1.0 - 0.18 * (1.0 if crcl_low else 0.0)
         transa_penalty = 1.0 - 0.10 * (1.0 if transa_high else 0.0)
         plt_factor = np.exp(-0.00160 * (plt - 400.0))
         cl_individual = 30.2 * bsa * crcl_penalty * transa_penalty * plt_factor
 
-        # Bioavailability covariate model: F = 0.37 * (1 + 0.23 * ALP)
         f_individual = 0.37 * (1.0 + 0.23 * (1.0 if alp else 0.0))
 
-        # Absorption lag time covariate model: t_lag = 0.15 * (1 + 0.90 * Fed)
         tlag_individual = 0.15 * (1.0 + 0.90 * (1.0 if fed else 0.0))
 
-        # Central volume allometric scaling by BSA
         vc_individual = 22.2 * (bsa / 1.79)
 
         return cls(
@@ -135,35 +111,16 @@ class VinorelbinePKParams:
         )
 
     def to_dict(self) -> Dict[str, Any]:
-        """Exports the parameter set as a standard dictionary."""
         return asdict(self)
 
 
 # =============================================================================
-# 2. ODE SYSTEM FUNCTION
+# 2. ODE SYSTEM
 # =============================================================================
 def system(t: float, y: np.ndarray, params: VinorelbinePKParams) -> np.ndarray:
-    """
-    Vector-based ODE system for the 3-compartment oral vinorelbine disposition model.
-
-    Mathematical Representation:
-      dy[0]/dt (Depot)   = -ka * q_depot                  (for t >= t_lag)
-      dy[1]/dt (Central) = ka*q_depot - (k10+k12+k13)*q_c + k21*q_p2 + k31*q_p3
-      dy[2]/dt (Shallow) = k12*q_c - k21*q_p2
-      dy[3]/dt (Deep)    = k13*q_c - k31*q_p3
-
-    Parameters:
-      t (float): Current simulation time (hours).
-      y (np.ndarray): State vector [q_depot, q_c, q_p2, q_p3] containing drug mass (mg).
-      params (VinorelbinePKParams): Dataclass holding disposition rate constants.
-
-    Returns:
-      np.ndarray: Derivatives vector [dq_depot/dt, dq_c/dt, dq_p2/dt, dq_p3/dt].
-    """
-    # Unpack compartmental drug masses (mg)
+  
     q_depot, q_c, q_p2, q_p3 = y
 
-    # First-order oral absorption is active only after the obligatory lag time (t >= t_lag)
     if t >= params.t_lag:
         dq_depot_dt = -params.ka * q_depot
         absorption_flux = params.ka * q_depot
@@ -171,7 +128,6 @@ def system(t: float, y: np.ndarray, params: VinorelbinePKParams) -> np.ndarray:
         dq_depot_dt = 0.0
         absorption_flux = 0.0
 
-    # Central compartment rate of change:
     # Influx: oral absorption + return from shallow peripheral (k21) + return from deep peripheral (k31)
     # Efflux: systemic clearance elimination (k10) + shallow transfer (k12) + deep transfer (k13)
     dq_c_dt = (
@@ -191,7 +147,7 @@ def system(t: float, y: np.ndarray, params: VinorelbinePKParams) -> np.ndarray:
 
 
 # =============================================================================
-# 3. NUMERICAL INTEGRATION RUNNER
+# 3. INTEGRATION
 # =============================================================================
 def run_simulation(
     params: Optional[VinorelbinePKParams] = None,
@@ -199,14 +155,6 @@ def run_simulation(
     dt: float = 0.05,
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, VinorelbinePKParams]:
     """
-    Integrates the 3-compartment ODE system for a single oral vinorelbine dose
-    over a specified time horizon using 4th-order Runge-Kutta (RK4).
-
-    Parameters:
-      params: Instance of VinorelbinePKParams (defaults to typical population values).
-      t_span: Integration interval (t_start, t_end) in hours (default 0 to 120 h).
-      dt: Numerical integration time step (hours).
-
     Returns:
       t_eval: 1D array of time points (hours).
       y_sol: 2D array of state masses (mg) [4, n_steps].
@@ -224,26 +172,22 @@ def run_simulation(
     y = np.array([params.F * params.dose_mg, 0.0, 0.0, 0.0], dtype=float)
     y_sol = np.zeros((4, n_steps), dtype=float)
 
-    # Runge-Kutta 4th Order (RK4) time-stepping integration loop
     for step_i, t in enumerate(t_eval):
         y_sol[:, step_i] = y
 
-        # Compute RK4 stage slopes
         k1 = system(t, y, params)
         k2 = system(t + 0.5 * dt, y + 0.5 * dt * k1, params)
         k3 = system(t + 0.5 * dt, y + 0.5 * dt * k2, params)
         k4 = system(t + dt, y + dt * k3, params)
 
-        # Weighted state update
         y = y + (dt / 6.0) * (k1 + 2.0 * k2 + 2.0 * k3 + k4)
 
-    # Compute central plasma concentration (mg/L -> ng/mL)
     cp = (y_sol[1, :] / params.Vc) * 1000.0
     return t_eval, y_sol, cp, params
 
 
 # =============================================================================
-# 4. TRAJECTORY PLOTTING & VISUALIZATION
+# 4. GRAPHING
 # =============================================================================
 def plot_trajectories(
     t_eval: np.ndarray,
@@ -252,10 +196,6 @@ def plot_trajectories(
     params: VinorelbinePKParams,
     save_path: str = "vinorelbine_pk_trajectory.png",
 ) -> None:
-    """
-    Generates a publication-ready 2-panel figure showing compartmental drug masses
-    and the corresponding log-scale central plasma concentration profile.
-    """
     q_depot = y_sol[0, :]
     q_c = y_sol[1, :]
     q_p2 = y_sol[2, :]
@@ -263,7 +203,7 @@ def plot_trajectories(
 
     fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(10, 9), sharex=True, dpi=300)
 
-    # Subplot 1: Compartmental Drug Mass Dynamics (Linear Scale)
+    # Subplot 1: Compartmental Drug Masses (Linear Scale)
     ax1.plot(t_eval, q_depot, label=r"Absorption Depot ($q_{\mathrm{depot}}$)", color="#E67E22", lw=2, linestyle="--")
     ax1.plot(t_eval, q_c, label=r"Central Compartment ($q_c$)", color="#2980B9", lw=2)
     ax1.plot(t_eval, q_p2, label=r"Shallow Peripheral ($q_{p2}$)", color="#27AE60", lw=2)
@@ -299,7 +239,6 @@ if __name__ == "__main__":
 
     # Instantiate baseline parameters (60 mg oral dose)
     pk_params = VinorelbinePKParams(dose_mg=60.0)
-    print("Simulating single 60 mg oral vinorelbine disposition profile...")
 
     t, y, cp_curve, p = run_simulation(params=pk_params, t_span=(0.0, 120.0), dt=0.05)
 
