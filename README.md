@@ -21,6 +21,3 @@ revision_results.json is the report of simulation results when run expansion_ana
 
 
 01 thru 03 details the internal benchmarking of each subcomponent of the base 14-ODE vinorelbine only model.
-
-
-phase4 cisplatin details the internal benchmarking of the metroCRT model.
