@@ -15,6 +15,7 @@ analyses required:
 Saves results to `revision_results.json` and Figure 6/S1 data to `revision_plot_data.npz`.
 """
 
+
 import json
 import os
 import sys
@@ -39,7 +40,7 @@ from src import phase3_tempo_lung_validation as tl
 # BENCHMARKS
 # =============================================================================
 PROVENCIO_CIS = {
-    # Repository benchmark CIs (phase4_crt_cisplatin_clinical_model.py L1749-1767)
+    # Repository benchmark CIs
     "repo": {
         "ORR": (54.6, 77.7, 66.2),
         "CR": (0.3, 12.0, 6.2),
@@ -51,8 +52,8 @@ PROVENCIO_CIS = {
         "G34_ind": (11.5, 31.5, 21.5),
         "G34_crt": (12.9, 36.1, 24.5),
     },
-    # Prompt-cited PFS benchmarks (Task 2.4)
-    "prompt_pfs": {
+    # PFS benchmarks (Task 2.4)
+    "revised_pfs": {
         "mPFS": (8.3, 15.3, 11.8),
         "PFS12": (35.1, 59.4, 49.0),
     },
@@ -143,10 +144,10 @@ def mean_po2_sf_alpha_vec(
 
 
 # =============================================================================
-# 18-ODE SYSTEM (SUPPORTS ACTUAL KROGH INTEGRATION, NESTED ABLATIONS, VPC)
+# 18-ODE SYSTEM (SUPPORTS ACTUAL INTEGRATION, NESTED ABLATIONS, etc.)
 # =============================================================================
 def sample_provencio_patients(n_patients: int, rng: np.random.Generator) -> Dict[str, np.ndarray]:
-    """Continuous multivariate log-normal / logit-normal IIV sampling (zero disjoint strata)."""
+
     p_ref = m4.Phase4CRTCisplatinParams()
     weights = np.clip(rng.normal(75.0, 13.5, n_patients), 42.0, 121.0)
     heights = np.clip(rng.normal(168.0, 7.0, n_patients), 150.0, 181.0)
