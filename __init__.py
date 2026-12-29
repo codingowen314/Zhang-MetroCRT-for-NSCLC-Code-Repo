@@ -1,4 +1,4 @@
-"""MetroCRT 18-state NSCLC QSP model package."""
+"""MetroCRT model package."""
 
 from .phase4_crt_cisplatin_clinical_model import (
     Phase4CRTCisplatinParams,
