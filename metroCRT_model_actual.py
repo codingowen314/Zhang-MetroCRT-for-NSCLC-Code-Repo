@@ -1,39 +1,17 @@
 """
-metroCRT_RT_unified_model.py
+metroCRT_model_actual.py
 ============================
-Unified Pharmacokinetic / Pharmacodynamic (PK/PD) and Fractionated Radiotherapy (RT)
-Coupled Mathematical Model for Metronomic Chemoradiotherapy (MetroCRT).
+full actual model
 
-========================================================================================
-1. MULTI-SCALE PHYSIOLOGICAL ARCHITECTURE & BIOLOGICAL MECHANISMS
-========================================================================================
-This module establishes a multi-scale, continuous-discrete coupled mathematical framework
-integrating:
-  1. Pharmacokinetics (PK):
-     3-compartment linear disposition model for oral metronomic Vinorelbine with first-order
-     gastrointestinal absorption and distribution lag (Variol et al., 2002).
-  2. Pharmacodynamics (PD) Toxicity:
-     5-compartment semi-mechanistic Friberg granulopoiesis cascade modeling bone marrow
-     myelosuppression and neutropenia (Friberg et al., 2002), modified for vascular normalization.
-  3. Pharmacodynamics (PD) Efficacy & Microenvironment:
-     Extended tumor-angiogenesis dynamics incorporating metronomic chemotherapy-induced
-     Thrombospondin-1 (TSP-1) upregulation, functional vascular normalization, dynamic
-     interstitial carrying capacity (K), and decompression-mediated perfusion enhancement
-     (Ciccolini et al., 2017; Jain et al., 2001, 2005; Barlesi et al., 2010).
-  4. Dynamic Radiotherapy (RT) Sub-Model:
-     Krogh capillary radial oxygen diffusion model stratifying tumor tissue into aerobic,
-     intermediate, and radiobiologically hypoxic cellular subpopulations. Oxygen Enhancement
-     Ratio (OER) equations dynamically modulate linear-quadratic (LQ) radiosensitivity parameters
-     (alpha and beta) based on local pO2 (Wouters & Brown, 1997; Carlson et al., 2006).
-  5. Tumor Volume Reduction Mechanics:
-     Logistic growth differential equation modulated by the Proliferation Saturation Index
-     (PSI = V/K). Discrete radiation fraction cell-kill is coupled exclusively to the actively
-     proliferating fraction (1 - PSI) via Norton-Simon and discrete difference updates
-     (Rockne et al., 2010; Poleszczuk et al., 2015; Enderling et al., 2009).
+  1. Two Drug PK
+  2. Two Drug PD Toxicity
+  3. Two Drug PD Efficacy + Vascular Normalization with TSP-1
+  4. Dynamic Radiotherapy
+  5. Tumor Volume Reduction
 
-========================================================================================
-2. MASTER COUPLED STATE VECTOR (16 STATE VARIABLES)
-========================================================================================
+
+2. STATE VECTOR
+
   Pharmacokinetics (PK):
     y[0]  -> q_depot       : Drug mass at gastrointestinal absorption site (mg)
     y[1]  -> q_c           : Drug mass in central vascular / intravascular space (mg)
@@ -57,7 +35,7 @@ integrating:
     y[15] -> Phi_norm     : Vascular Normalization Index / Functional Vessel Maturation (0 to 1)
 
 ========================================================================================
-3. MATHEMATICAL EQUATIONS SUMMARY
+3. EQUATIONS
 ========================================================================================
   - Continuous Logistic Growth:
       dV/dt = lambda_growth * V * (1 - PSI) - N1 * V
@@ -94,15 +72,8 @@ import matplotlib.pyplot as plt
 
 @dataclass(frozen=True)
 class MetroCRTRTParams:
-    """
-    Structured configuration container holding all physiological, pharmacokinetic,
-    hematological toxicity, tumor microenvironment, vascular normalization, and
-    radiosensitivity parameters for the coupled MetroCRT system.
-    """
-    # -------------------------------------------------------------------------
-    # 1.1 Pharmacokinetic (PK) Parameters (3-Compartment Oral Vinorelbine)
-    # Reference: Variol et al., Cancer Chemother Pharmacol (2002)
-    # -------------------------------------------------------------------------
+
+
     F: float = 0.360            # Absolute oral bioavailability fraction (36.0%)
     ka: float = 0.481           # First-order oral absorption rate constant (1/h)
     t_lag: float = 0.15         # Absorption lag time (0.15 h = 9 minutes)
@@ -113,10 +84,6 @@ class MetroCRTRTParams:
     k13: float = 2.46           # Central -> Deep peripheral rate constant (1/h)
     k31: float = 0.402          # Deep peripheral -> Central rate constant (1/h)
 
-    # -------------------------------------------------------------------------
-    # 1.2 PD Toxicity Parameters (Friberg Semi-Mechanistic Granulopoiesis)
-    # Reference: Friberg et al., J Clin Oncol (2002)
-    # -------------------------------------------------------------------------
     MTT: float = 120.0          # Mean Transit Time across bone marrow transit stages (hours)
     Circ0: float = 5.05         # Baseline circulating absolute neutrophil count (10^9 cells/L)
     gamma_fb: float = 0.22      # Endogenous G-CSF feedback sensitivity exponent
@@ -124,10 +91,6 @@ class MetroCRTRTParams:
     IC50_tox_base: float = 8.0  # Base plasma concentration for 50% max myelosuppression (ng/mL)
     delta_marrow: float = 0.45  # Resistance/threshold modulation factor due to normalized delivery
 
-    # -------------------------------------------------------------------------
-    # 1.3 PD Efficacy, Tumor Dynamics & Resistance Parameters
-    # Reference: Ciccolini et al., Cancer Res (2017); Barlesi et al., (2010)
-    # -------------------------------------------------------------------------
     a1: float = 447.0           # Cytotoxic repair / sensitivity constant on cancer cells (1/h)
     b1: float = -2.24           # Non-linear saturation parameter for cancer cell repair
     a2: float = 0.155           # Endothelial cell damage / antiangiogenic sensitivity constant (1/h)
@@ -143,10 +106,6 @@ class MetroCRTRTParams:
     u2: float = 1.0             # Efficacy scaling factor converting antiangiogenic damage to vascular decay
     V0: float = 27.1            # Baseline macroscopic tumor volume (mm^3)
 
-    # -------------------------------------------------------------------------
-    # 1.4 Thrombospondin-1 (TSP-1) & Vascular Normalization Parameters
-    # Reference: Jain RK, Science (2005); Bocci et al., Cancer Res (2002)
-    # -------------------------------------------------------------------------
     k_tsp_prod: float = 0.08    # Maximum rate of drug-induced TSP-1 synthesis (1/h)
     k_tsp_deg: float = 0.035    # First-order elimination/turnover rate of TSP-1 (1/h)
     EC50_tsp: float = 0.005     # Vinorelbine plasma concentration for 50% max TSP-1 induction (mg/L)
@@ -154,10 +113,6 @@ class MetroCRTRTParams:
     k_norm_off: float = 0.015   # Rate of vascular regression / normalization decay (1/h)
     k_decomp: float = 0.010     # Rate of vessel decompression-driven normalization (1/h)
 
-    # -------------------------------------------------------------------------
-    # 1.5 Oxygen Microenvironment & Radial Diffusion (Krogh Cylinder)
-    # Reference: Krogh A, J Physiol (1919); Grimes et al., J R Soc Interface (2014)
-    # -------------------------------------------------------------------------
     p_cap_base: float = 40.0    # Baseline capillary wall oxygen partial pressure pO2 (mmHg)
     eta_ox: float = 0.50        # Fractional increase in capillary pO2 with vascular normalization
     R_c: float = 5.0            # Capillary lumen radius (microns)
@@ -167,10 +122,6 @@ class MetroCRTRTParams:
     D_O: float = 2.0e-3         # Oxygen tissue diffusion coefficient (micron^2 / s -> scaled)
     n_radial_bins: int = 100    # Number of spatial discretization bins across Krogh radius
 
-    # -------------------------------------------------------------------------
-    # 1.6 Radiotherapy (RT) Radiobiological Parameters (Linear-Quadratic & OER)
-    # Reference: Wouters & Brown, Radiat Res (1997); Carlson et al., (2006)
-    # -------------------------------------------------------------------------
     alpha_H: float = 0.12       # Linear radiosensitivity under radiobiologically hypoxic conditions (Gy^-1)
     beta_H: float = 0.015       # Quadratic radiosensitivity under radiobiologically hypoxic conditions (Gy^-2)
     OER_alpha_m: float = 2.70   # Maximum aerobic Oxygen Enhancement Ratio for alpha parameter
@@ -200,7 +151,7 @@ class MetroCRTRTParams:
 
 
 # =============================================================================
-# 2. MODULAR RADIOTHERAPY (RT) SUB-MODEL FUNCTIONS
+# 2. RADIOTHERAPY (RT) SUB-MODEL
 # =============================================================================
 
 def linear_quadratic_survival(
@@ -209,11 +160,9 @@ def linear_quadratic_survival(
     beta: Union[float, np.ndarray],
 ) -> Union[float, np.ndarray]:
     """
-    Evaluates the classical Linear-Quadratic (LQ) cell survival model:
+    Evaluates LQ cell survival model:
         S = exp( -alpha * D - beta * D^2 )
 
-    Biological-to-Mathematical Mapping:
-    -----------------------------------
       - alpha (Gy^-1): Single-track lethal misrepaired or unrepaired double-strand breaks (DSBs).
       - beta (Gy^-2) : Two-track lethal exchange-type chromosome aberrations from binary DSBs.
       - D (Gy)       : Radiation dose delivered per fraction.
@@ -239,11 +188,9 @@ def oxygen_enhancement_ratio(
     K_m: float = 2.8,
 ) -> Union[float, np.ndarray]:
     """
-    Calculates the Oxygen Enhancement Ratio (OER) as a function of oxygen partial pressure (pO2):
+    Oxygen Enhancement Ratio (OER) as a function of oxygen partial pressure (pO2):
         OER(p) = ( p * OER_m + K_m ) / ( p + K_m )
 
-    Biological-to-Mathematical Mapping:
-    -----------------------------------
       - Hypoxia reduces the chemical fixation of radiation-induced free radical DNA damage by O2.
       - As pO2 -> 0 mmHg (anoxia), OER(0) -> 1.0 (baseline hypoxic radiosensitivity).
       - As pO2 -> infinity, OER(p) -> OER_m (maximum aerobic radiosensitization factor, ~2.5 - 3.0).
@@ -271,12 +218,10 @@ def calculate_hypoxic_lq_survival(
     K_m: float = 2.8,
 ) -> Union[float, np.ndarray]:
     """
-    Extended modified Linear-Quadratic model incorporating oxygen-dependent alpha and beta
+    modified LQ model incorporating oxygen-dependent alpha and beta
     modulation based on local pO2:
         S(p) = exp( -alpha_H * [OER_alpha(p) * D] - beta_H * [OER_beta(p) * D]^2 )
 
-    Biological-to-Mathematical Mapping:
-    -----------------------------------
       - alpha_H, beta_H: Inherent radiosensitivity parameters under radiobiologically hypoxic conditions.
       - OER_alpha(p), OER_beta(p): Parameter-specific enhancement ratios reflecting differential
         oxygen dependency of single-track versus two-track chromosomal lesion fixation.
@@ -310,12 +255,10 @@ def compute_radial_oxygen_profile(
     consumption_factor: float = 0.0018,
 ) -> np.ndarray:
     """
-    Computes the radial oxygen partial pressure profile p(r) diffusing outward from a
-    functional microvessel capillary according to Krogh cylinder diffusion physics:
+    radial oxygen partial pressure profile p(r) diffusing outward from a
+    functional microvessel capillary according to Krogh cylinder diffusion:
         p(r) = max( 0.0, p_cap - consumption_factor * [ (r^2 - R_c^2) - 2 * R_t^2 * ln(r / R_c) ] )
 
-    Biological-to-Mathematical Mapping:
-    -----------------------------------
       - Capillary blood delivers oxygen at tension p_cap at vessel wall r = R_c.
       - As oxygen diffuses radially into the surrounding tumor parenchyma (R_c <= r <= R_t),
         continuous metabolic consumption by proliferating tumor cells depletes pO2.
@@ -348,14 +291,12 @@ def stratify_oxygen_subpopulations(
     p_hypoxic_thresh: float = 0.5,
 ) -> Dict[str, float]:
     """
-    Stratifies the virtual tumor tissue volume across radial cylindrical shells into three
-    distinct radiobiological cellular subpopulations:
+    Stratifies the tumor across radial cylindrical shells into three
+    distinct subpopulations:
       1. Aerobic Subpopulation: pO2 > 20.0 mmHg (High radiosensitivity)
       2. Intermediate Subpopulation: 0.5 mmHg <= pO2 <= 20.0 mmHg (Intermediate radiosensitivity)
       3. Radiobiologically Hypoxic Subpopulation: pO2 < 0.5 mmHg (Maximal radioresistance)
 
-    Biological-to-Mathematical Mapping:
-    -----------------------------------
       - Cylindrical shell volume element: dV(r) = 2 * pi * r * dr.
       - Fraction of each subpopulation is computed by integrating cylindrical volume weights:
           f_sub = integral_{r in sub} [ r dr ] / integral [ r dr ]
@@ -400,11 +341,9 @@ def compute_aggregate_tumor_sf(
     params: MetroCRTRTParams,
 ) -> Tuple[float, Dict[str, float]]:
     """
-    Calculates the spatial volume-weighted aggregate surviving fraction <SF(D)> for a
+    spatial volume-weighted aggregate surviving fraction <SF(D)> for a
     radiation fraction of dose D delivered to a tumor with vascular normalization state Phi_norm.
 
-    Biological-to-Mathematical Mapping:
-    -----------------------------------
       1. Dynamic vascular normalization adjusts capillary oxygen supply:
            p_cap = p_cap_base * (1 + eta_ox * Phi_norm)
            R_t   = R_t_base / sqrt(1 + eta_vessel * Phi_norm)
@@ -468,7 +407,7 @@ def compute_aggregate_tumor_sf(
 
 
 # =============================================================================
-# 3. MASTER COUPLED ODE DERIVATIVE FUNCTION
+# 3. COUPLED ODE DERIVATIVE FUNCTION
 # =============================================================================
 
 def metroCRT_ode(
@@ -477,41 +416,15 @@ def metroCRT_ode(
     params: Union[MetroCRTRTParams, Dict[str, Any]],
 ) -> np.ndarray:
     """
-    Evaluates continuous time derivatives dy/dt for the coupled 16-compartment MetroCRT system.
+    continuous time derivatives dy/dt for the coupled 16-compartment MetroCRT system.
 
-    SciPy-compliant signature: metroCRT_ode(t, y, params) -> dy/dt
-
-    State Vector Mapping:
-    ---------------------
-      PK:
-        y[0]  -> q_depot       : Gastrointestinal absorption depot drug mass (mg)
-        y[1]  -> q_c           : Central intravascular compartment drug mass (mg)
-        y[2]  -> q_p2          : Shallow peripheral tissue drug mass (mg)
-        y[3]  -> q_p3          : Deep peripheral tissue drug reservoir (mg)
-      PD Toxicity (Friberg Granulopoiesis Cascade):
-        y[4]  -> PROL          : Proliferating bone marrow hematopoietic stem pool (10^9 cells/L)
-        y[5]  -> TR1           : Non-mitotic transit maturation stage 1 (10^9 cells/L)
-        y[6]  -> TR2           : Non-mitotic transit maturation stage 2 (10^9 cells/L)
-        y[7]  -> TR3           : Non-mitotic transit maturation stage 3 (10^9 cells/L)
-        y[8]  -> CIRC          : Systemic circulating functional neutrophils (10^9 cells/L)
-      PD Efficacy & Microenvironment:
-        y[9]  -> y_dam_cyto   : Accumulated cytotoxic damage in tumor cells (dimensionless)
-        y[10] -> y_dam_angio  : Accumulated antiangiogenic damage in endothelial cells (dimensionless)
-        y[11] -> V            : Macroscopic tumor volume (mm^3) under logistic growth
-        y[12] -> y_vasc       : Baseline endothelial vascular network support (0 to 1)
-        y[13] -> y_res        : Acquired phenotypic chemoresistance index
-        y[14] -> TSP1         : Thrombospondin-1 expression level (normalized units)
-        y[15] -> Phi_norm     : Vascular Normalization Index (0 to 1)
-
-    Biological-to-Mathematical Mappings:
-    -----------------------------------
       1. PK Disposition:
          dq_depot/dt = -ka * q_depot
          dq_c/dt     = ka * q_depot - (k10 + k12 + k13)*q_c + k21*q_p2 + k31*q_p3
          dq_p2/dt    = k12*q_c - k21*q_p2
          dq_p3/dt    = k13*q_c - k31*q_p3
 
-      2. PK -> PD Toxicity Coupling & Vascular Normalization Threshold Shift:
+      2. PK -> PD Toxicity Coupling & Vascular Normalization:
          Cp_ng_ml = (q_c / Vc) * 1000.0 (ng/mL)
          IC50_eff = IC50_tox_base * (1 + delta_marrow * Phi_norm)
          Edrug    = (Emax_tox * Cp_ng_ml) / (Cp_ng_ml + IC50_eff)
@@ -522,7 +435,7 @@ def metroCRT_ode(
          dTR3/dt  = ktr * TR2  - ktr * TR3
          dCIRC/dt = ktr * TR3  - kcirc * CIRC
 
-      3. PD Efficacy, TSP-1 Induction & Vascular Normalization Dynamics:
+      3. PD Efficacy, TSP-1 Induction & Vascular Normalization:
          Cp_mg_L = q_c / Vc (mg/L)
          dTSP1/dt = k_tsp_prod * (Cp_mg_L / (Cp_mg_L + EC50_tsp)) - k_tsp_deg * TSP1
          dPhi_norm/dt = k_norm_on * TSP1 * (1 - Phi_norm) - k_norm_off * Phi_norm
@@ -544,16 +457,14 @@ def metroCRT_ode(
         np.ndarray: Length-16 derivative vector dy/dt.
     """
     # -------------------------------------------------------------------------
-    # STEP 1: Unpack State Variables
+    # State Variables
     # -------------------------------------------------------------------------
     q_depot, q_c, q_p2, q_p3 = y[0], y[1], y[2], y[3]
     PROL, TR1, TR2, TR3, CIRC = y[4], y[5], y[6], y[7], y[8]
     y_dam_cyto, y_dam_angio, V, y_vasc, y_res = y[9], y[10], y[11], y[12], y[13]
     TSP1, Phi_norm = y[14], y[15]
 
-    # -------------------------------------------------------------------------
-    # STEP 2: Extract Configuration Constants
-    # -------------------------------------------------------------------------
+
     if isinstance(params, dict):
         ka = float(params.get("ka", 0.481))
         Cl = float(params.get("Cl", 95.0))
@@ -636,7 +547,7 @@ def metroCRT_ode(
         k_decomp = params.k_decomp
 
     # -------------------------------------------------------------------------
-    # STEP 3: Pharmacokinetic (PK) Differential Equations
+    # STEP 3: PK diffeqs
     # -------------------------------------------------------------------------
     q_depot_safe = max(0.0, q_depot)
     q_c_safe     = max(0.0, q_c)
@@ -660,7 +571,7 @@ def metroCRT_ode(
     Cp_mg_L  = q_c_safe / Vc             # mg/L for tumor cytotoxicity and TSP-1 induction
 
     # -------------------------------------------------------------------------
-    # STEP 4: Thrombospondin-1 (TSP-1) & Vascular Normalization Dynamics
+    # STEP 4: TSP-1 AND VN
     # -------------------------------------------------------------------------
     TSP1_safe = max(0.0, TSP1)
     Phi_norm_safe = np.clip(Phi_norm, 0.0, 1.0)
@@ -682,7 +593,7 @@ def metroCRT_ode(
     )
 
     # -------------------------------------------------------------------------
-    # STEP 5: PD Toxicity (Friberg Granulopoiesis with Vascular Modulation)
+    # STEP 5: PD Toxicity
     # -------------------------------------------------------------------------
     CIRC_safe = max(1e-12, CIRC)
     PROL_safe = max(0.0, PROL)
@@ -710,7 +621,7 @@ def metroCRT_ode(
     dCIRC_dt = ktr * TR3_safe - kcirc * CIRC_safe
 
     # -------------------------------------------------------------------------
-    # STEP 6: PD Efficacy & Microenvironment Growth Equations
+    # STEP 6: PD Efficacy & Microenvironment
     # -------------------------------------------------------------------------
     y_dam_cyto_safe  = max(0.0, y_dam_cyto)
     y_dam_angio_safe = max(0.0, y_dam_angio)
@@ -752,7 +663,7 @@ def metroCRT_ode(
     dy_res_dt = drive_cyto
 
     # -------------------------------------------------------------------------
-    # STEP 7: Pack and Return Full Derivative Vector
+    # STEP 7: Return Full Derivative Vector
     # -------------------------------------------------------------------------
     return np.array([
         dq_depot_dt, dq_c_dt, dq_p2_dt, dq_p3_dt,
@@ -763,7 +674,7 @@ def metroCRT_ode(
 
 
 # =============================================================================
-# 4. DISCRETE DOSING & RADIOTHERAPY FRACTIONATION SCHEDULING
+# 4. DOSING & RT FRACTIONATION SCHEDULING
 # =============================================================================
 
 @dataclass
@@ -776,7 +687,7 @@ class ChemoDosingEvent:
 
 @dataclass
 class RTFractionEvent:
-    """Represents a discrete radiotherapy fraction delivery event."""
+    """Represents a single radiotherapy fraction delivery event."""
     time_hours: float       # Time of radiation beam delivery in hours
     dose_Gy: float          # Dose delivered per fraction (Gy)
     label: str = "RT"       # Label (e.g., 'Fraction_2Gy')
@@ -786,11 +697,11 @@ def generate_metro_barbolosi_chemo_schedule(
     horizon_weeks: int = 26,
 ) -> List[ChemoDosingEvent]:
     """
-    Generates the Barbolosi / OVTP metronomic chemotherapy schedule:
+    metronomic oral vinorelbine chemotherapy schedule:
       - Day 1 (0 h):   60 mg
       - Day 2 (24 h):  30 mg
       - Day 4 (72 h):  60 mg
-    Weekly total = 150 mg/week repeated for horizon_weeks.
+    Weekly total = 150 mg/week.
     """
     events = []
     for week in range(horizon_weeks):
@@ -805,11 +716,11 @@ def generate_metro_tempo_chemo_schedule(
     horizon_weeks: int = 26,
 ) -> List[ChemoDosingEvent]:
     """
-    Generates the TEMPO LUNG metronomic chemotherapy schedule (Barlesi et al., 2010):
+    the TEMPO LUNG metronomic chemotherapy schedule:
       - Day 1 (0 h):   50 mg
       - Day 3 (48 h):  50 mg
       - Day 5 (96 h):  50 mg
-    Weekly total = 150 mg/week repeated for horizon_weeks.
+    Weekly total = 150 mg/week
     """
     events = []
     for week in range(horizon_weeks):
@@ -826,7 +737,7 @@ def generate_standard_rt_schedule(
     dose_per_fraction_Gy: float = 2.0,
 ) -> List[RTFractionEvent]:
     """
-    Generates a standard fractionated radiotherapy schedule:
+    a standard fractionated radiotherapy schedule:
       - 2.0 Gy per fraction delivered Monday through Friday (5 days/week) for 6 weeks.
       - Total cumulative dose = 30 fractions * 2.0 Gy = 60.0 Gy.
     """
@@ -865,12 +776,11 @@ def generate_hypofractionated_rt_schedule(
 
 
 # =============================================================================
-# 5. COUPLED CONTINUOUS-DISCRETE SOLVER WITH PSI VOLUME REDUCTION
+# 5. COUPLED SOLVER
 # =============================================================================
 
 @dataclass
 class SimulationResults:
-    """Container holding full longitudinal trajectory and diagnostic metrics."""
     time_hours: np.ndarray
     time_days: np.ndarray
     time_weeks: np.ndarray
@@ -914,10 +824,6 @@ def simulate_metroCRT_trajectory(
     atol: float = 1e-6,
 ) -> SimulationResults:
     """
-    Simulates the fully coupled continuous-discrete MetroCRT trajectory.
-
-    Piecewise Continuous Integration & Discrete Radiation Mechanics:
-    -----------------------------------------------------------------
       1. Identifies all discrete transition timestamps (chemo oral dosing and RT beam deliveries).
       2. Between boundaries, continuous differential equations are integrated via `solve_ivp`.
       3. At oral chemo dose time t_k:
@@ -940,8 +846,6 @@ def simulate_metroCRT_trajectory(
         rtol (float): Relative solver tolerance.
         atol (float): Absolute solver tolerance.
 
-    Returns:
-        SimulationResults: High-resolution longitudinal outputs and radiobiological diagnostics.
     """
     if chemo_schedule is None:
         chemo_schedule = []
@@ -1144,7 +1048,7 @@ def simulate_metroCRT_trajectory(
 
 
 # =============================================================================
-# 6. COMPREHENSIVE MULTI-REGIMEN COMPARATIVE SIMULATION & DIAGNOSTIC PLOTS
+# 6. COMPREHENSIVE SIMULATION
 # =============================================================================
 
 def run_multiregimen_comparison(
@@ -1152,14 +1056,14 @@ def run_multiregimen_comparison(
     output_plot_path: str = "metroCRT_unified_diagnostics.png",
 ) -> Dict[str, SimulationResults]:
     """
-    Executes a head-to-head comparative simulation study evaluating 5 distinct clinical protocols:
-      1. Untreated Control: Natural tumor growth under logistic dynamics.
+    a head-to-head comparative simulation evaluating 5 protocols:
+      1. Untreated Control: logistic tumor growth.
       2. Metronomic Chemo Alone: TEMPO LUNG (50 mg D1, D3, D5 weekly).
       3. Radiotherapy Alone: Standard 60 Gy (2 Gy x 30 fractions over 6 weeks).
       4. Standard CRT (Non-Sensitized): RT + Chemo without vascular normalization benefit.
       5. Concurrent MetroCRT: Full coupled model with TSP-1 vascular normalization & OER radiosensitization.
 
-    Generates a 6-panel publication-grade diagnostic figure.
+Also incl the plotting of a graph.
     """
     params_default = MetroCRTRTParams()
     horizon_hours = horizon_weeks * 168.0
@@ -1170,12 +1074,7 @@ def run_multiregimen_comparison(
     # 2. RT Schedules
     standard_rt = generate_standard_rt_schedule(start_hour=0.0, n_weeks=6, dose_per_fraction_Gy=2.0)
 
-    print("=" * 80)
-    print("RUNNING MULTI-REGIMEN METROCRT SIMULATION STUDY")
-    print("=" * 80)
-
     # Regimen 1: Control
-    print("[1/5] Simulating Untreated Control...")
     res_control = simulate_metroCRT_trajectory(
         params=params_default,
         chemo_schedule=[],
@@ -1184,7 +1083,6 @@ def run_multiregimen_comparison(
     )
 
     # Regimen 2: Metronomic Chemo Alone
-    print("[2/5] Simulating Metronomic Chemo Alone (TEMPO LUNG 50mg D1,D3,D5)...")
     res_chemo = simulate_metroCRT_trajectory(
         params=params_default,
         chemo_schedule=tempo_chemo,
@@ -1193,7 +1091,6 @@ def run_multiregimen_comparison(
     )
 
     # Regimen 3: Radiotherapy Alone
-    print("[3/5] Simulating Radiotherapy Alone (60 Gy in 30 fractions)...")
     res_rt = simulate_metroCRT_trajectory(
         params=params_default,
         chemo_schedule=[],
@@ -1202,7 +1099,6 @@ def run_multiregimen_comparison(
     )
 
     # Regimen 4: Concurrent MetroCRT (Full Unified Model)
-    print("[4/5] Simulating Concurrent MetroCRT with Vascular Radiosensitization...")
     res_metrocrt = simulate_metroCRT_trajectory(
         params=params_default,
         chemo_schedule=tempo_chemo,
@@ -1212,7 +1108,6 @@ def run_multiregimen_comparison(
 
     # Regimen 5: Standard Chemo (Barbolosi OVTP Schedule) + RT
     barbolosi_chemo = generate_metro_barbolosi_chemo_schedule(horizon_weeks=horizon_weeks)
-    print("[5/5] Simulating MetroCRT (Barbolosi 60-30-60mg) + RT...")
     res_barbolosi_rt = simulate_metroCRT_trajectory(
         params=params_default,
         chemo_schedule=barbolosi_chemo,
@@ -1229,9 +1124,8 @@ def run_multiregimen_comparison(
     }
 
     # -------------------------------------------------------------------------
-    # GENERATE 6-PANEL PUBLICATION-GRADE DIAGNOSTIC FIGURE
+    # GRAPH
     # -------------------------------------------------------------------------
-    print("\nGenerating 6-Panel Diagnostic Figure...")
     fig, axes = plt.subplots(3, 2, figsize=(16, 15), dpi=300)
     plt.subplots_adjust(hspace=0.35, wspace=0.25)
 
@@ -1243,7 +1137,7 @@ def run_multiregimen_comparison(
     c_barb = "#9b59b6"
 
     # -------------------------------------------------------------------------
-    # PANEL 1: Tumor Volume Trajectories V(t)
+    # PANEL 1: Tumor Volume V(t)
     # -------------------------------------------------------------------------
     ax1 = axes[0, 0]
     t_w = res_control.time_weeks
@@ -1298,7 +1192,7 @@ def run_multiregimen_comparison(
     ax3.legend(loc="center right", fontsize=9.0, framealpha=0.9)
 
     # -------------------------------------------------------------------------
-    # PANEL 4: Dynamic Oxygenation & Subpopulation Stratification
+    # PANEL 4: Dynamic Oxygenation
     # -------------------------------------------------------------------------
     ax4 = axes[1, 1]
     ax4.plot(t_w, res_metrocrt.f_aerobic * 100.0, label="Aerobic Fraction ($>20$ mmHg)", color="#27ae60", lw=2.2)
@@ -1356,7 +1250,7 @@ def run_multiregimen_comparison(
     ax5.legend(loc="upper right", fontsize=8.5, framealpha=0.9)
 
     # -------------------------------------------------------------------------
-    # PANEL 6: Linear-Quadratic Survival Curves S(D) vs Oxygenation
+    # PANEL 6: Linear-Quadratic Survival Curves S(D)
     # -------------------------------------------------------------------------
     ax6 = axes[2, 1]
     dose_grid = np.linspace(0.0, 10.0, 100)
@@ -1386,7 +1280,7 @@ def run_multiregimen_comparison(
     print(f"Diagnostic plot successfully generated and saved to: {output_plot_path}")
 
     # -------------------------------------------------------------------------
-    # PRINT TABULAR CLINICAL SUMMARY METRICS
+    # PRINT TABLE SUMMARY
     # -------------------------------------------------------------------------
     print("\n" + "=" * 95)
     print(f"{'REGIMEN':<25} | {'MIN TUMOR (mm3)':<16} | {'BEST RESP (%)':<15} | {'NADIR ANC (10^9/L)':<20} | {'GR 3/4 TOX':<10}")
@@ -1401,12 +1295,12 @@ def run_multiregimen_comparison(
 
 
 # =============================================================================
-# 7. SELF-TEST AND SCRIPT EXECUTION ENTRYPOINT
+# 7. SCRIPT EXECUTION
 # =============================================================================
 
 if __name__ == "__main__":
     print("=" * 80)
-    print("INITIALIZING METROCRT COUPLED PK/PD & RADIOTHERAPY UNIFIED MODEL")
+    print("INITIALIZING FULL ACTUAL METROCRT MODEL")
     print("=" * 80)
 
     # Run multi-regimen simulation and generate publication figures
