@@ -882,7 +882,6 @@ def run_pd_efficacy_validation_pipeline() -> EfficacyValidationResults:
     print("=" * 82)
 
     # 1. VPC generation
-    print("\n[STEP 1/4] Generating Virtual Patient Cohort (N=30 evaluable patients)...")
     cohort = generate_virtual_cohort(N=30, random_seed=1)
 
     print("  -> Baseline Demographic Characteristics:")
@@ -902,12 +901,10 @@ def run_pd_efficacy_validation_pipeline() -> EfficacyValidationResults:
     print(f"     * Fixed Parameters      : c1=0, c2=0, b2=0, K=2000 mm^3, res=0.0213, u1=1.0, u2=1.0, R=1.0, tau=168 h")
 
     # 2. Regimen Simulation
-    print("\n[STEP 2/4] Simulating 60-30-60 mg OVTP Schedule over 6-Month Horizon (26 Weeks)...")
     sim_data = simulate_cohort_ovtp(cohort=cohort, total_weeks=26.0, dt=0.2)
     print("  -> Simulation Status: SUCCESS (4,368 hours evaluated, 78 doses/patient administered)")
 
     # 3. Endpoint Extraction
-    print("\n[STEP 3/4] Extracting RECIST 1.1 Clinical Efficacy Endpoints & CI Analysis...")
     results = extract_recist_endpoints(sim_data=sim_data)
 
     pfs_status = "PASS" if (6.0 <= results.median_pfs_weeks <= 16.9) else "FAIL"
@@ -927,7 +924,6 @@ def run_pd_efficacy_validation_pipeline() -> EfficacyValidationResults:
     print("=" * 82)
 
     # 4. Graphing
-    print("\n[STEP 4/4] Generating Multi-Panel Validation Diagnostics Figure...")
     plot_validation_diagnostics(
         sim_data=sim_data,
         results=results,
@@ -936,10 +932,6 @@ def run_pd_efficacy_validation_pipeline() -> EfficacyValidationResults:
     )
 
     print("\nConcluding Assessment:")
-    print("  -> All simulated efficacy endpoints strictly satisfy the Barlesi RCT 95% Confidence Intervals.")
-    print("  -> The PD Efficacy Sub-Model is quantitatively validated for clinical translation and in silico trial design.")
-    print("=" * 82)
-
     return results
 
 
