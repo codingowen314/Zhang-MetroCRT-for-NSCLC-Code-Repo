@@ -2,10 +2,10 @@
 generate_final_figures.py
 =========================
 purpose is in the name
-  - Figure 2: Multi-Agent PK Trajectories
-  - Figure 3: Vascular Normalization and Krogh Radial Oxygen Diffusion Shift
-  - Figure 4: Toxicity and Neutrophil Counts
-  - Figure 5: Macroscopic Tumor Volume Trajectories and RECIST Waterfall Plot
+  - Figure 2: multi-agent PK trajectories
+  - Figure 3: vascular normalization and Krogh radial oxygen diffusion
+  - Figure 4: toxicity and neutrophil counts
+  - Figure 5: tumor volumes and Waterfall Plot
   - Figure 6: Kaplan-Meier PFS
 
 """
@@ -74,7 +74,7 @@ def generate_all_final_figures():
         dt=0.05, pk_sample_dt=0.1, compute_subpopulations=False,
     )
 
-    # 2. VPC (N=65, continuous multivariate IIV, continuous ODE through Wk 52)
+    # 2. virtual patient cohort (N=65, continuous multivariate IIV, continuous ODE through Wk 52)
     cohort = simulate_provencio_virtual_cohort(
         n_patients=65,
         seed=42,
@@ -287,7 +287,7 @@ def generate_all_final_figures():
     plt.close(fig3)
 
     # =========================================================================
-    # FIGURE 4: Toxicity and Absolute Neutrophil Counts
+    # FIGURE 4: Toxicity and Circ
     # =========================================================================
     fig4, ax4 = plt.subplots(figsize=(14, 7.5), dpi=300)
 
