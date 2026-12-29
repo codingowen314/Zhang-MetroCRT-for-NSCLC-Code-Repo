@@ -1,7 +1,7 @@
 """
 run_revision_analyses.py
 ========================
-overhaul of some earlier code (not included in the repo). this script was to introduce new methods of 
+overhaul of some earlier code (not included in the repo). this script was to introduce new stuff, incl but not limited to: 
 computing Krogh oxygen cylinder and exposure, but I think it should be all good.
 analyses required:
   - Task 1: Integration-vs.-Fake Integration + Benchmark
