@@ -1,7 +1,7 @@
 """
 pd_efficacy_submodel_benchmarking.py
 ==================================
-Pharmacodynamic (PD) Efficacy submodel benchmark
+Pharmacodynamic (PD) efficacy submodel benchmark
 
 Overview:
 -----------------------------
@@ -10,16 +10,16 @@ Overview:
      - Ciccolini 6-compartment ODE system (y1 through y6).
      - integration 
 
-  2. VPC (N=30)
+  2. virtual patient cohort (N=30)
      - taking the TEMPO LUNG trial demographics:
-       * Mean Age: 67 years (range: 33-82)
-       * Initial Tumor Burden (ITB, longest diameter sum): Mean 72.25 mm (range: 27-217 mm)
-       * Neutrophil-to-Lymphocyte Ratio (NLR): Mean 5.68 (range: 1.61-19.12)
-       * ECOG Performance Status: 0 (31%), 1 (55%), 2 (14%)
+       * mean Age: 67 years (range: 33-82)
+       * initial tumor burden (longest diameter sum): Mean 72.25 mm (range: 27-217 mm)
+       * NLR: Mean 5.68 (range: 1.61-19.12)
+       * ECOG Status: 0 (31%), 1 (55%), 2 (14%)
        * Predictive Composite Score: L = -NLR + 129 * ITB^(1/7)
   
 
-  3. MONTE CARLO SAMPLING:
+  3. Monte Carlo simulation sampling:
      - Efficacy params distributions :
        * a1 (Cytotoxic repair parameter): Mean = 447, RSE = 22% [95% CI: 254.25 - 639.75]
        * b1 (Cytotoxic saturation constant): Mean = -2.24, RSE = 70% [95% CI: -5.31 - 0.83]
@@ -28,16 +28,16 @@ Overview:
        * y4(0) (Initial tumor volume ): Mean = 27.1, RSE = 8% [95% CI: 22.85 - 31.35]
        * Fixed parameters: c1=0, c2=0, b2=0, K=2000 mm^3, res=0.0213, u1=1.0, u2=1.0, R=1.0, tau=168 h.
 
-  4. THERAPEUTIC REGIMEN (60-30-60 mg OVTP Schedule):
+  4. Scheduling:
      - Metronomic weekly schedule: Day 1 (0h): 60 mg, Day 2 (24h): 30 mg, Day 4 (72h): 60 mg.
      - Repeated weekly across 26 weeks (4,368 hours).
 
-  5. EXTRACTION AND BENCHMARKING:
+  5. Benchmarking:
      - Progression-Free Survival (PFS): Median between 6.0 and 16.9 weeks (Target: 11.0 weeks).
      - Disease Control Rate (DCR): Between 57.1% and 88.9% (Target: 73.0% = 13% PR + 60% SD).
      - Objective Response Rate (ORR): Between 1.0% and 25.0% (Target: 13.0% PR).
 
-  6. GRAPH:
+  6. Figure:
      - Spaghetti plots, waterfall plot, Kaplan-Meier PFS curve, and Forest benchmark plot.
 """
 
@@ -228,7 +228,7 @@ def run_simulation(
     num_points: int = 1500,
     solver_method: str = "LSODA",
 ) -> Tuple[Any, PDEfficacyParams]:
-    """Sets up and integrates the ODE system."""
+  
     if params is None:
         params = PDEfficacyParams()
 
@@ -258,7 +258,7 @@ def run_simulation(
 
 
 # =============================================================================
-# SECTION 2: VPC
+# SECTION 2: Virtual Patient Cohort
 # =============================================================================
 
 @dataclass
@@ -269,7 +269,7 @@ class VirtualPatientCohort:
     itb: np.ndarray                     # Initial tumor size (longest diameter sum, mm)
     nlr: np.ndarray                     # Baseline neutrophil-to-lymphocyte ratio
     ecog: np.ndarray                    # ECOG performance status (0, 1, or 2)
-    L_score: np.ndarray                 # Barlesi predictive composite score
+    L_score: np.ndarray                 # Predictive composite score
     a1: np.ndarray                      # Cancer cytotoxic repair rate constant (1/h)
     b1: np.ndarray                      # Cancer non-linear saturation parameter
     a2: np.ndarray                      # Endothelial damage rate constant (1/h)
@@ -282,7 +282,7 @@ def generate_virtual_cohort(
     random_seed: int = 1,
 ) -> VirtualPatientCohort:
     """
-    Generates a VPC of N=30 patients acc. to the
+    Generates N=30 patients acc. to the
     demographics and IIV TEMPO LUNG trial.
 
     Parameters:
@@ -295,7 +295,7 @@ def generate_virtual_cohort(
     rng = np.random.default_rng(random_seed)
 
     # -------------------------------------------------------------------------
-    # BLOCK 1: Age Covariate Assignment
+    # Age Assignment
     # -------------------------------------------------------------------------
     # In the trial, the patient cohort presented a
     # Mean Age of 67.0 years with an observed clinical range of [33, 82] years.
@@ -304,7 +304,7 @@ def generate_virtual_cohort(
     age = np.clip(rng.normal(loc=67.0, scale=8.5, size=N), 33.0, 82.0)
 
     # -------------------------------------------------------------------------
-    # BLOCK 2: Initial Tumor Burden (ITB) Assignment
+    # ITB Assignment
     # -------------------------------------------------------------------------
     # Baseline macroscopic tumor burden (ITB, sum of longest diameters in mm) exhibits
     # a highly right-skewed lognormal distribution across solid tumor patient cohorts.
@@ -317,7 +317,7 @@ def generate_virtual_cohort(
     itb = np.clip(rng.lognormal(mean=mu_itb_log, sigma=sigma_itb, size=N), 27.0, 217.0)
 
     # -------------------------------------------------------------------------
-    # BLOCK 3: Neutrophil-to-Lymphocyte Ratio (NLR) Assignment
+    # NLR Assignment
     # -------------------------------------------------------------------------
     # Systemic inflammatory status is indexed via the baseline Neutrophil-to-Lymphocyte
     # Ratio (NLR), a validated clinical prognostic marker in lung cancer and mesothelioma.
@@ -329,7 +329,7 @@ def generate_virtual_cohort(
     nlr = np.clip(rng.lognormal(mean=mu_nlr_log, sigma=sigma_nlr, size=N), 1.61, 19.12)
 
     # -------------------------------------------------------------------------
-    # BLOCK 4: ECOG 
+    # ECOG 
     # -------------------------------------------------------------------------
     # ECOG Performance Status (PS) quantifies patient functional capacity:
     #   ECOG 0 : Fully active, asymptomatic (31% in Barlesi trial)
@@ -341,7 +341,7 @@ def generate_virtual_cohort(
     ecog = rng.choice([0, 1, 2], size=N, p=ecog_probs)
 
     # -------------------------------------------------------------------------
-    # BLOCK 5: Predictive Composite Score L
+    # Predictive Composite Score L
     # -------------------------------------------------------------------------
     # Barlesi et al., the organizers of TEMPO LUNG trial, derived a multi-parametric predictive composite score L
     # integrating baseline inflammatory status (NLR) and non-linear tumor burden scaling:
@@ -350,7 +350,7 @@ def generate_virtual_cohort(
     L_score = -nlr + 129.0 * (itb ** (1.0 / 7.0))
 
     # -------------------------------------------------------------------------
-    # BLOCK 6: IIV
+    # IIV
     # -------------------------------------------------------------------------
     # 1. a1 (Cytotoxic repair parameter on cancer cells):
     #    Mean = 447, RSE = 22% -> SD = 447 * 0.22 = 98.34.
@@ -398,7 +398,7 @@ def generate_virtual_cohort(
 
 
 # =============================================================================
-# SECTION 3: SIMULATION (60-30-60 mg OVTP SCHEDULE)
+# SECTION 3: SIMULATION
 # =============================================================================
 
 def simulate_cohort_ovtp(
@@ -560,7 +560,6 @@ def extract_recist_endpoints(
     scan_weeks = np.array([0.0, 6.0, 11.0, 16.0, 21.0, 26.0])
     scan_indices = [int(w * 168.0 / dt) for w in scan_weeks if int(w * 168.0 / dt) < n_pts]
 
-    # Compute tumor diameter at each clinical imaging scan visit
     diam_scans = np.zeros((N, len(scan_indices)))
     for i in range(N):
         diam_scans[i] = cohort.itb[i] * (np.maximum(1e-6, y4_all[i, scan_indices]) / cohort.y4_0[i]) ** (1.0 / 3.0)
@@ -573,12 +572,10 @@ def extract_recist_endpoints(
         d_patient_scans = diam_scans[i]
         d_baseline = cohort.itb[i]
 
-        # 1. Best percentage change from baseline (nadir relative to baseline)
         d_nadir = np.min(d_patient_scans)
         best_pct_change = (d_nadir - d_baseline) / d_baseline * 100.0
         max_shrinkage_pct[i] = best_pct_change
 
-        # 2. Evaluate Progressive Disease (PD) across sequential scan visits
         progression_week = 26.0  # Default: censored at 6-month study horizon
         for v_idx in range(1, len(scan_indices)):
             current_diam = d_patient_scans[v_idx]
@@ -587,7 +584,6 @@ def extract_recist_endpoints(
             relative_increase = (current_diam - nadir_so_far) / nadir_so_far
             absolute_increase = current_diam - nadir_so_far
 
-            # RECIST 1.1 Progression Criterion: >= 20% increase over nadir AND >= 5 mm absolute increase
             if relative_increase >= 0.20 and absolute_increase >= 5.0:
                 progression_week = scan_weeks[v_idx]
                 break
@@ -631,7 +627,7 @@ def extract_recist_endpoints(
     orr_ci = wilson_score_ci(orr, N)
     dcr_ci = wilson_score_ci(dcr, N)
 
-    # Non-parametric Bootstrap for Median PFS (1,000 resamples)
+
     rng = np.random.default_rng(42)
     boot_medians = [np.median(rng.choice(pfs_times, size=N, replace=True)) for _ in range(1000)]
     pfs_ci = (float(np.percentile(boot_medians, 2.5)), float(np.percentile(boot_medians, 97.5)))
@@ -902,7 +898,6 @@ def run_pd_efficacy_validation_pipeline() -> EfficacyValidationResults:
 
     # 2. Regimen Simulation
     sim_data = simulate_cohort_ovtp(cohort=cohort, total_weeks=26.0, dt=0.2)
-    print("  -> Simulation Status: SUCCESS (4,368 hours evaluated, 78 doses/patient administered)")
 
     # 3. Endpoint Extraction
     results = extract_recist_endpoints(sim_data=sim_data)
