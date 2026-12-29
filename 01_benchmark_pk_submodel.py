@@ -1,28 +1,28 @@
 """
 PK_submodel_benchmarking.py
 ==========================
-Pharmacokinetic (PK) Sub-Model for Oral Vinorelbine: Virtual Cohort Generation,
-Monte Carlo sim, Benchmarking.
+Pharmacokinetic (PK) Sub-Model for oral Vinorelbine: virtual cohort generation,
+Monte Carlo sim, benchmarking.
 
 ----------------------------
 Purpose:  incorporate the 3-compartment oral vinorelbine disposition
-model (PK_submodel_actual) and extends it with benchmarking against the TEMPO LUNG trial:
-  1. VPC Generator: Replicates demographic and clinical
-     covariate distributions from Barlesi et al. (2010), parameter estimation and lognormal IIV.
-  2. Forward Monte Carlo: Evaluates the schedule (Day 1: 60 mg, Day 2: 30 mg, Day 4: 60 mg) across
+model and benchmarking against the TEMPO LUNG trial:
+  1. virtual cohort generator: replicates demographic and clinical
+     covariate distributions from TEMPO LUNG, parameter estimation and lognormal IIV.
+  2. forward Monte Carlo: Evaluates the schedule (Day 1: 60 mg, Day 2: 30 mg, Day 4: 60 mg) across
      a 168-hour (7-day) cycle using integration.
-  3. CIs:  computes summary statistics (Mean, Median, SD, CV%, 95% CI of Mean, 95% Prediction Interval)
-     and performs hypothesis testing against bounds.
+  3. CIs:  computes summary statistics (mean, median, SD, CV%, 95% CI of Mean, 95% Prediction Interval)
+     and hypothesis testing against bounds.
   4. figure coding: figure displaying concentration percentiles, forest plots, marginals, and
      exposure distributions.
 
-Target Validation Benchmarks (Barlesi et al. trial Data):
+benchmarks from TEMPO LUNG
 ---------------------------------------------------------------
-  - Oral Bioavailability (F):      Target Mean = 36.0%,  95% CI: [29.65%, 42.35%]
-  - Systemic Clearance (CL):       Target Mean = 120 L/h, 95% CI: [0.0 L/h, 315.2 L/h]
+  - oral bioavailability (F):      Target Mean = 36.0%,  95% CI: [29.65%, 42.35%]
+  - systemic clearance (CL):       Target Mean = 120 L/h, 95% CI: [0.0 L/h, 315.2 L/h]
   - Area Under Curve (AUC0-24h):   Target Mean = 246 ng.h/mL, 95% CI: [0.0, 501.48 ng.h/mL]
-  - Simulated Cmin (60-mg dose):   Target Mean = 2.2 ng/mL, 95% CI: [0.0 ng/mL, 4.61 ng/mL]
-  - Simulated Cmin (30-mg dose):   Target Mean = 1.1 ng/mL, 95% CI: [0.0 ng/mL, 2.61 ng/mL]
+  - simulated Cmin (60-mg dose):   Target Mean = 2.2 ng/mL, 95% CI: [0.0 ng/mL, 4.61 ng/mL]
+  - simulated Cmin (30-mg dose):   Target Mean = 1.1 ng/mL, 95% CI: [0.0 ng/mL, 2.61 ng/mL]
 
 """
 
@@ -33,7 +33,6 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-# fallback for numerical integration
 _trapezoid_fn = getattr(np, "trapezoid", None) or getattr(np, "trapz", None)
 if _trapezoid_fn is None:
     raise ImportError("NumPy must provide either np.trapezoid or np.trapz.")
@@ -45,32 +44,27 @@ trapezoid: Callable[..., Any] = _trapezoid_fn
 # =============================================================================
 @dataclass(frozen=True)
 class VinorelbinePKParams:
-    """
-    Structured dataclass holding individual pharmacokinetic parameters for
-    the 3-compartment oral vinorelbine disposition model.
-    """
-    # Absolute Oral Bioavailability and Absorption
-    F: float = 0.360            # Absolute oral bioavailability fraction (36.0% +/- 3.1%)
-    ka: float = 0.481           # First-order absorption rate constant (0.481 +/- 0.091 1/h)
+    # oral bioavailability and absorption
+    F: float = 0.360            # bioavailability (36.0% +/- 3.1%)
+    ka: float = 0.481           # first-order absorption rate constant (0.481 +/- 0.091 1/h)
     t_lag: float = 0.15         # GI absorption lag time (0.15 +/- 0.01 h)
 
-    # Clearance and Central Distribution Volume
-    Cl: float = 120.0           # Systemic clearance (population mean 120 L/h in Barlesi trial)
-    Vc: float = 22.2            # Central volume of distribution (22.2 +/- 1.5 L)
+    # clearance and central distribution Volume
+    Cl: float = 120.0           # systemic clearance (population mean 120 L/h in Barlesi trial)
+    Vc: float = 22.2            # central volume of distribution (22.2 +/- 1.5 L)
 
-    # Inter-compartmental Transfer Rate Constants (1/h) from Variol et al.
-    k12: float = 1.39           # Central -> Shallow Peripheral (1.39 +/- 0.16 1/h)
-    k21: float = 0.0337         # Shallow Peripheral -> Central (0.0337 +/- 0.00247 1/h)
-    k13: float = 2.46           # Central -> Deep Peripheral (2.46 +/- 0.48 1/h)
-    k31: float = 0.402          # Deep Peripheral -> Central (0.402 +/- 0.0351 1/h)
+    # Inter-compartmental transfer rate constants (1/h) from Variol et al. 2002
+    k12: float = 1.39           # central -> shallow peripheral (1.39 +/- 0.16 1/h)
+    k21: float = 0.0337         # shallow peripheral -> central (0.0337 +/- 0.00247 1/h)
+    k13: float = 2.46           # central -> deep peripheral (2.46 +/- 0.48 1/h)
+    k31: float = 0.402          # deep peripheral -> central (0.402 +/- 0.0351 1/h)
 
     # Dose (mg)
-    dose_mg: float = 60.0       # Administered oral dose (mg)
+    dose_mg: float = 60.0       # oral dose (mg)
 
     @property
     def k10(self) -> float:
         """
-        first-order elimination rate constant from central compartment:
         k10 = Cl / Vc (units: 1/h).
         """
         return self.Cl / self.Vc
@@ -88,21 +82,14 @@ class VinorelbinePKParams:
     @classmethod
     def from_covariates(
         cls,
-        bsa: float = 1.79,          # Body surface area (m^2)
-        crcl_low: bool = False,     # Creatinine clearance < 70 mL/min indicator
-        transa_high: bool = False,  # Transaminases AST/ALT elevated indicator
+        bsa: float = 1.79,          # body surface area (m^2)
+        crcl_low: bool = False,     # creatinine clearance < 70 mL/min indicator
+        transa_high: bool = False,  # transaminases AST/ALT elevated indicator
         plt: float = 400.0,         # Platelet count (x 10^9 / L)
-        alp: float = 0.0,           # Alkaline phosphatase elevated indicator
-        fed: bool = False,          # Fed state indicator (increases absorption lag time)
-        dose_mg: float = 60.0,      # Administered dose in mg
+        alp: float = 0.0,           # alkaline phosphatase elevated indicator
+        fed: bool = False,          # fed state indicator (increases absorption lag time)
+        dose_mg: float = 60.0,      # dose in mg
     ) -> "VinorelbinePKParams":
-        """
-        Computes individualized pk params from baseline patient covariates
-        acc to the Variol population:
-          - Clearance: scaled by BSA, renal impairment, hepatic transaminases, and platelets.
-          - Bioavailability: adjusted by baseline ALP levels.
-          - Absorption lag time: adjusted for fasting vs. fed GI transit states.
-        """
         crcl_penalty = 1.0 - 0.18 * (1.0 if crcl_low else 0.0)
         transa_penalty = 1.0 - 0.10 * (1.0 if transa_high else 0.0)
         plt_factor = np.exp(-0.00160 * (plt - 400.0))
@@ -126,7 +113,6 @@ class VinorelbinePKParams:
         )
 
     def to_dict(self) -> Dict[str, Any]:
-        """Exports params set as a standard dictionary."""
         return asdict(self)
 
 
@@ -134,16 +120,15 @@ def system(t: float, y: np.ndarray, params: VinorelbinePKParams) -> np.ndarray:
     """
     ODEs for the model.
 
-    Mathematical Representation:
       dy[0]/dt (Depot)   = -ka * q_depot                  (for t >= t_lag)
       dy[1]/dt (Central) = ka*q_depot - (k10+k12+k13)*q_c + k21*q_p2 + k31*q_p3
       dy[2]/dt (Shallow) = k12*q_c - k21*q_p2
       dy[3]/dt (Deep)    = k13*q_c - k31*q_p3
 
     Parameters:
-      t (float): Current simulation time (hours).
-      y (np.ndarray): State vector [q_depot, q_c, q_p2, q_p3] containing drug mass (mg).
-      params (VinorelbinePKParams): Dataclass holding disposition rate constants.
+      t (float): current simulation time (hours).
+      y (np.ndarray): state vector [q_depot, q_c, q_p2, q_p3] containing drug mass (mg).
+      params (VinorelbinePKParams): dataclass for disposition rate constants.
 
     Returns:
       np.ndarray: Derivatives vector [dq_depot/dt, dq_c/dt, dq_p2/dt, dq_p3/dt].
@@ -174,10 +159,7 @@ def run_simulation(
     t_span: Tuple[float, float] = (0.0, 120.0),
     dt: float = 0.05,
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, VinorelbinePKParams]:
-    """
-    Integrates for a single oral vinorelbine dose
-    over a specified time horizon using RK4
-    """
+  
     if params is None:
         params = VinorelbinePKParams()
 
@@ -200,39 +182,34 @@ def run_simulation(
 
 
 # =============================================================================
-# 2. VPC
+# 2. Virtual patient cohort
 # =============================================================================
 class VirtualPatientCohort:
     """
-    Generates VPC of N=1,000 cancer patients
+    generates virtual patient cohort of N=1,000 patients
  
-    PARAMs MAPPING:
-    ----------------------------------
-    1. Body Surface Area (BSA):
-       - scaling on Clearance: CL_i = CL_pop * (BSA_i / 1.79)^0.75
-       -  scaling on Volume:    Vc_i = Vc_pop * (BSA_i / 1.79)^1.00
-       Larger physiological surface area correlates directly with
-       hepatic blood flow, renal clearance, and blood volume.
+    1. BSA:
+       - scaling on clearance: CL_i = CL_pop * (BSA_i / 1.79)^0.75
+       -  scaling on volume:    Vc_i = Vc_pop * (BSA_i / 1.79)^1.00
+       larger BSA correlates with renal clearance + blood volume.
 
-    2. Age & ECOG Performance Status:
-       - Affects frailty and organ clearance variability. Elderly
+    2. age & ECOG status:
+       - frailty and organ clearance variability. elderly
          patients (>75y) and PS 2 exhibit wider metabolic clearance dispersion.
 
-    3. Inflammation (NLR - Neutrophil-to-Lymphocyte Ratio) & Tumor Burden:
-       - High tumor burden and elevated NLR (mean 5.68) reflect systemic inflammatory
-         responses that downregulate hepatic clearance enzymes, which increases
-         exposure IIV.
+    3. inflammation (NLR - Neutrophil-to-Lymphocyte Ratio) and tumor burden:
+       - high tumor burden and elevated NLR (mean 5.68) lead to systemic inflammatory
+         responses which downregulates hepatic clearance, which increases exposure IIV.
 
-    4. Bioavailability (F):
-       - Modeled with lognormal IIV (CV = 9%) reflecting gut CYP3A4/P-gp expression
+    4. bioavailability (F):
+       - lognormal IIV (CV = 9%) for gut CYP3A4/P-gp expression
          and gastrointestinal mucosal transit variability (bounded [33%, 41%]).
 
-    5. Uncertainty vs. IIV:
-       - Parameter Uncertainty (SE / uncertainty): Represents the estimation
+    5. uncertainty vs. IIV:
+       - Parameter uncertainty (SE / uncertainty): the estimation
          precision of the population mean parameters (theta).
-       - Inter-Individual Variability (IIV): Modeled via
-         individual random effects eta_i ~ N(0, omega^2) applied exponentially
-         P_i = theta * exp(eta_i) to guarantee strictly positive physical parameters.
+       - IIV: Modeled via individual random effects eta_i ~ N(0, omega^2) applied exponentially
+         P_i = theta * exp(eta_i) so we can have positive physical parameters.
     """
 
     def __init__(self, n_patients: int = 1000, random_seed: int = 42):
@@ -243,12 +220,11 @@ class VirtualPatientCohort:
         self._generate_cohort()
 
     def _generate_cohort(self) -> None:
-        """baseline patient covariates and individual PK params."""
         np.random.seed(self.random_seed)
         N = self.n_patients
 
         # ---------------------------------------------------------------------
-        # A. Baseline Covariates from Barlesi trial
+        # A. baseline covariates 
         # ---------------------------------------------------------------------
         # 1. Age (years): Mean = 67, range: [33, 82] (Normaldist)
         age_raw = np.random.normal(loc=67.0, scale=8.5, size=N)
@@ -277,7 +253,7 @@ class VirtualPatientCohort:
         p_prior /= np.sum(p_prior)
         prior_lines = np.random.choice(prior_line_levels, size=N, p=p_prior)
 
-        # 6. Body Surface Area (BSA in m^2): Mean = 1.79, range: [1.51, 2.05]
+        # 6. BSA in m^2: Mean = 1.79, range: [1.51, 2.05]
         bsa_raw = np.random.normal(loc=1.79, scale=0.10, size=N)
         bsa = np.clip(bsa_raw, 1.51, 2.05)
 
@@ -288,7 +264,7 @@ class VirtualPatientCohort:
         tumor_burden_raw = np.random.lognormal(mean=mu_tb, sigma=sigma_tb, size=N)
         tumor_burden = np.clip(tumor_burden_raw, 27.0, 217.0)
 
-        # 8. Neutrophil-to-Lymphocyte Ratio (NLR): Mean = 5.68, range: [1.61, 19.12]
+        # 8. NLR: Mean = 5.68, range: [1.61, 19.12]
         cv_nlr = 0.50
         sigma_nlr = np.sqrt(np.log(1.0 + cv_nlr**2))
         mu_nlr = np.log(5.68) - 0.5 * (sigma_nlr**2)
@@ -309,13 +285,13 @@ class VirtualPatientCohort:
         # ---------------------------------------------------------------------
         # B. Parameter Uncertainty & IIV
         # ---------------------------------------------------------------------
-        # 1. Oral Bioavailability (F): Mean = 36% (0.36), CV = 9%, range [33%, 41%]
+        # 1.  oral bioavailability : Mean = 36% (0.36), CV = 9%, range [33%, 41%]
         cv_F = 0.09
         sigma_F = np.sqrt(np.log(1.0 + cv_F**2))
         eta_F = np.random.normal(0.0, sigma_F, size=N)
         F_array = np.clip(0.36 * np.exp(eta_F), 0.33, 0.41)
 
-        # 2. Systemic Plasma Clearance (CL): Mean = 120 L/h, Median = 99 L/h, CV = 83%, range [45, 605]
+        # 2. systemic plasma clearance (CL): Mean = 120 L/h, Median = 99 L/h, CV = 83%, range [45, 605]
         cv_CL = 0.83
         sigma_CL = np.sqrt(np.log(1.0 + cv_CL**2))
         eta_CL = np.random.normal(0.0, sigma_CL, size=N)
@@ -323,22 +299,22 @@ class VirtualPatientCohort:
         CL_array = cl_unscaled * (120.0 / np.mean(cl_unscaled))
         CL_array = np.clip(CL_array, 45.0, 605.0)
 
-        # 3. Central Volume of Distribution (Vc): Typical ~22.2 L with allometric BSA scaling
+        # 3. central volume of distribution (Vc): Typical ~22.2 L with allometric BSA scaling
         eta_Vc = np.random.normal(0.0, 0.15, size=N)
         Vc_array = 22.2 * ((bsa / 1.79) ** 1.00) * np.exp(eta_Vc)
 
-        # 4. First-Order Absorption Rate Constant (ka): Typical ~0.481 1/h with 20% CV IIV
+        # 4. first-order absorption rate constant (ka): Typical ~0.481 1/h with 20% CV IIV
         eta_ka = np.random.normal(0.0, 0.20, size=N)
         ka_array = 0.481 * np.exp(eta_ka)
 
-        # 5. Absorption Lag Time (t_lag): Typical ~0.15 h
+        # 5. absorption lag time (t_lag): Typical ~0.15 h
         t_lag_array = np.full(N, 0.15)
 
-        # 6. Variol et al.'s Micro-Distribution Rate Constants
-        k12_val = 1.39      # Central -> Shallow Peripheral (1/h)
+        # 6. rate constants from Variol et al. 2002.
+        k12_val = 1.39      # central -> shallow peripheral (1/h)
         k21_val = 0.0337    # Shallow Peripheral -> Central (1/h)
-        k13_val = 2.46      # Central -> Deep Peripheral (1/h)
-        k31_val = 0.402     # Deep Peripheral -> Central (1/h)
+        k13_val = 2.46      # central -> Deep peripheral (1/h)
+        k31_val = 0.402     # Deep peripheral -> Central (1/h)
 
         self.pk_params = [
             VinorelbinePKParams(
@@ -365,7 +341,7 @@ def run_cohort_monte_carlo(
     dt: float = 0.02,
 ) -> Dict[str, Any]:
     """
-    forward Monte Carlo simulation for all N=1,000 virtual patients
+    forward Monte Carlo sim for the cohort
 
 
     Dosing Schedule:
@@ -376,7 +352,7 @@ def run_cohort_monte_carlo(
 
     Solver Steps:
       - Time step size dt = 0.02 h (8,400 steps per patient).
-      - RK4 integration evaluates stage derivatives:
+      - RK4 integration:
         * k1: slope at start of interval
         * k2: midpoint slope from k1
         * k3: midpoint slope from k2
@@ -390,7 +366,7 @@ def run_cohort_monte_carlo(
     t_eval = np.arange(0.0, 168.0 + dt / 2.0, dt)
     n_steps = len(t_eval)
 
-    # Vectorized parameter arrays (shape N,)
+    # parameter arrays (shape N,)
     F = np.array([p.F for p in cohort.pk_params])
     CL = np.array([p.Cl for p in cohort.pk_params])
     Vc = np.array([p.Vc for p in cohort.pk_params])
@@ -402,18 +378,15 @@ def run_cohort_monte_carlo(
     k13 = cohort.pk_params[0].k13
     k31 = cohort.pk_params[0].k31
 
-    # State matrix: shape (4, N) -> [q_depot, q_c, q_p2, q_p3]
     y = np.zeros((4, N), dtype=float)
     cp_matrix = np.zeros((n_steps, N), dtype=float)
 
-    # Add Day 1 Dose (60 mg at t=0)
     y[0, :] += F * 60.0
 
     def get_cohort_derivatives(t_curr: float, y_curr: np.ndarray) -> np.ndarray:
         """vectorized derivative evaluation across all 1,000 patients simultaneously."""
         qd, qc, qp2, qp3 = y_curr
 
-        # Determine active absorption condition for each dosing interval
         is_active = (
             ((t_curr >= t_lag) & (t_curr < 24.0)) |
             ((t_curr >= 24.0 + t_lag) & (t_curr < 72.0)) |
@@ -428,12 +401,9 @@ def run_cohort_monte_carlo(
 
         return np.array([dqd, dqc, dqp2, dqp3])
 
-    # Run integration loop
     for step_i, t in enumerate(t_eval):
-        # Record plasma concentrations: Cp(t) = qc(t) / Vc * 1000 (ng/mL)
         cp_matrix[step_i, :] = (y[1, :] / Vc) * 1000.0
 
-        # Administer  oral doses at 24h (30 mg) and 72h (60 mg)
         if step_i > 0:
             t_prev = t_eval[step_i - 1]
             if t_prev < 24.0 <= t:
@@ -441,7 +411,6 @@ def run_cohort_monte_carlo(
             if t_prev < 72.0 <= t:
                 y[0, :] += F * 60.0
 
-        # 4th-order Runge-Kutta step across all virtual patients
         k1 = get_cohort_derivatives(t, y)
         k2 = get_cohort_derivatives(t + 0.5 * dt, y + 0.5 * dt * k1)
         k3 = get_cohort_derivatives(t + 0.5 * dt, y + 0.5 * dt * k2)
@@ -482,14 +451,14 @@ def run_cohort_monte_carlo(
 # =============================================================================
 def compute_endpoint_statistics(arr: np.ndarray) -> Dict[str, float]:
     """
-    Computes summary statistics from a simulated parameter array:
-      - Mean: Arithmetic average
-      - Median: 50th percentile
-      - SD: Sample standard deviation (ddof=1)
-      - CV%: Coefficient of variation (SD / Mean * 100)
-      - Min / Max: Observed extreme values
-      - 95% Confidence Interval of the Mean: Mean +/- (1.96 * SD / sqrt(N))
-      - 95% Prediction Interval of Cohort: 2.5th and 97.5th percentiles
+    summary statistics:
+      - mean
+      - median
+      - SD: sample standard deviation (ddof=1)
+      - CV%: coefficient of variation (SD / Mean * 100)
+      - Min / Max: observed extreme values
+      - 95% Confidence Interval of the mean: mean +/- (1.96 * SD / sqrt(N))
+      - 95% Prediction Interval of cohort: 2.5th and 97.5th percentiles
     """
     mean_val = float(np.mean(arr))
     median_val = float(np.median(arr))
@@ -518,10 +487,9 @@ def compute_endpoint_statistics(arr: np.ndarray) -> Dict[str, float]:
 
 def validate_pk_submodel(sim_results: Dict[str, Any]) -> Dict[str, Any]:
     """
-    compares simulated PK parameters and clinical endpoints against published
-    Barlesi Phase Ia/Ib 95% CIs.
+    compares simulated PK parameters and clinical endpoints against the poublished data.
 
-    Validation Targets & Prediction Bounds:
+    Targets:
       1. Oral Bioavailability (F):      Target Mean: 36.0%,  95% CI: [29.65%, 42.35%]
       2. Plasma Clearance (CL):         Target Mean: 120.0 L/h, 95% CI: [0.0 L/h, 315.2 L/h]
       3. AUC0-24h:                     Target Mean: 246.0 ng.h/mL, 95% CI: [0.0, 501.48 ng.h/mL]
@@ -622,7 +590,7 @@ def plot_monte_carlo_validation(
     save_path: str = "vinorelbine_pk_monte_carlo_validation.png",
 ) -> None:
     """
-    a 4-panel figure summarizing the Monte Carlo sim:
+    a 4-panel figure
       - Panel 1: Concentration-time profile with median, 50%, 80%, and 95% prediction bands.
       - Panel 2: Forest plot comparing simulated means with Barlesi 95% CIs.
       - Panel 3: Baseline covariate distributions across the 1,000 virtual patients.
@@ -643,7 +611,7 @@ def plot_monte_carlo_validation(
     fig = plt.figure(figsize=(16, 12), dpi=300)
     gs = fig.add_gridspec(2, 2, hspace=0.32, wspace=0.25)
 
-    # Panel 1: 60-30-60 mg Schedule Profile & Prediction Intervals
+    # Panel 1: schedule profile and PIs
     ax1 = fig.add_subplot(gs[0, 0])
     ax1.fill_between(t_eval, p5, p95, color="#3498DB", alpha=0.20, label="95% Prediction Interval (2.5 - 97.5%)")
     ax1.fill_between(t_eval, p10, p90, color="#2980B9", alpha=0.30, label="80% Prediction Interval (10 - 90%)")
@@ -665,7 +633,7 @@ def plot_monte_carlo_validation(
     ax1.grid(True, which="both", linestyle=":", alpha=0.5)
     ax1.legend(loc="upper right", fontsize=8.5, framealpha=0.9)
 
-    # Panel 2: Endpoint Forest Plot vs. Barlesi 95% Confidence Intervals
+    # Panel 2: endpoint forest plot vs. Barlesi et al.'s CIs
     ax2 = fig.add_subplot(gs[0, 1])
     endpoints = ["F_pct", "CL", "AUC_0_24", "Cmin_60", "Cmin_30"]
     labels = [
@@ -726,7 +694,7 @@ def plot_monte_carlo_validation(
     ax2.grid(True, linestyle=":", alpha=0.5)
     ax2.legend(loc="lower right", fontsize=8.5, framealpha=0.9)
 
-    # Panel 3: Baseline Covariate Distributions (BSA & NLR)
+    # Panel 3: baseline covariate distributions (BSA & NLR)
     ax3 = fig.add_subplot(gs[1, 0])
     ax3_twin = ax3.twinx()
 
@@ -739,7 +707,7 @@ def plot_monte_carlo_validation(
     ax3_twin.set_ylabel("Density (NLR)", color="#8E44AD", fontsize=10)
     ax3.grid(True, linestyle=":", alpha=0.5)
 
-    # Panel 4: Histograms of Simulated Clearance and AUC0-24h
+    # Panel 4: histograms of simulated clearance and AUC0-24h
     ax4 = fig.add_subplot(gs[1, 1])
     ax4_twin = ax4.twinx()
 
@@ -769,7 +737,6 @@ def main():
 
 
     cohort = VirtualPatientCohort(n_patients=1000, random_seed=42)
-    print("VPC successfully generated")
     print(f"  - Cohort Size: {cohort.n_patients} patients")
     print(f"  - Age: Mean = {np.mean(cohort.covariates['age']):.1f}y (Range: {np.min(cohort.covariates['age']):.1f} - {np.max(cohort.covariates['age']):.1f}y)")
     print(f"  - Gender: {np.mean(cohort.covariates['gender'] == 'Male')*100:.1f}% Male, {np.mean(cohort.covariates['gender'] == 'Female')*100:.1f}% Female")
@@ -779,15 +746,13 @@ def main():
     print(f"  - Tumor Burden: Mean = {np.mean(cohort.covariates['tumor_burden']):.1f} mm (Range: {np.min(cohort.covariates['tumor_burden']):.1f} - {np.max(cohort.covariates['tumor_burden']):.1f} mm)")
     print(f"  - NLR: Mean = {np.mean(cohort.covariates['nlr']):.2f} (Range: {np.min(cohort.covariates['nlr']):.2f} - {np.max(cohort.covariates['nlr']):.2f})")
 
-    print("\nExecuting forward Monte Carlo sim ...")
     sim_results = run_cohort_monte_carlo(cohort, dt=0.02)
     print("Simulation completed")
 
-    print("\nRunning comparison against benchmarks...")
     val_report = validate_pk_submodel(sim_results)
 
     plot_monte_carlo_validation(sim_results, val_report, save_path="vinorelbine_pk_monte_carlo_compare.png")
-    print("\nModel execution and comparison finished")
+    print("\ncomparison finished")
 
 
 if __name__ == "__main__":
