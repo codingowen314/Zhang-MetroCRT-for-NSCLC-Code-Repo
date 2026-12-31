@@ -91,8 +91,6 @@ def generate_all_final_figures():
     pk_t_h = res_provencio.pk_time_hours
     pk_cp = res_provencio.pk_Cp_ng_ml
     pk_cis = res_provencio.pk_C_cis_mg_L
-    if pk_t_h is None or pk_cp is None or pk_cis is None:
-        raise ValueError("High-resolution PK arrays were not recorded (set pk_sample_dt).")
     pk_t_w = pk_t_h / 168.0
     mask_12w = pk_t_w <= 13.0
     tw_sub = pk_t_w[mask_12w]
@@ -117,13 +115,13 @@ def generate_all_final_figures():
     # Cisplatin
     ax2_r = ax2_top.twinx()
     l2, = ax2_r.plot(tw_sub, ccis_sub, color=c_cis, lw=1.8, ls="-", alpha=0.90, antialiased=True,
-                     label="IV Cisplatin $C_{cis}(t)$ [mg/L] (2-Cpt Pulsed Bolus, $\\Delta t=0.1$ h)")
+                     label="IV Cisplatin $C_{cis}(t)$ [mg/L]")
     ax2_r.set_ylabel("IV Cisplatin Plasma Conc. (mg/L)", fontsize=10.5, fontweight="bold", color=c_cis)
     ax2_r.tick_params(axis="y", labelcolor=c_cis)
     cis_ymax = max(1e-3, float(np.max(ccis_sub)) * 1.15)
     ax2_r.set_ylim(0.0, cis_ymax)
 
-    ax2_top.set_title("A. Full 13-Week Multi-Agent Plasma Concentration-Time Trajectories (High-Resolution $\\Delta t=0.1$ h)", fontsize=12, fontweight="bold", pad=10)
+    ax2_top.set_title("A. Multi-Agent Plasma Concentration-Time Trajectories ($\\Delta t=0.1$ h)", fontsize=12, fontweight="bold", pad=10)
     ax2_top.set_xlabel("Time from Treatment Initiation (Weeks)", fontsize=10.5, fontweight="bold")
     ax2_top.set_xlim(0.0, 13.0)
     ax2_top.legend([l1, l2], [str(l1.get_label()), str(l2.get_label())], loc="upper right", fontsize=8.8, framealpha=0.92)
@@ -132,9 +130,9 @@ def generate_all_final_figures():
     ax2_bl = fig2.add_subplot(gs2[1, 0])
     mask_24h = pk_t_h <= 24.0
     ax2_bl.plot(pk_t_h[mask_24h], pk_cis[mask_24h], color=c_cis, lw=2.5, antialiased=True,
-                label="IV Cisplatin Day 1 Bolus ($t_{1/2,\\alpha} \\approx 0.37$ h)")
+                label="IV Cisplatin Day 1 ($t_{1/2,\\alpha} \\approx 0.37$ h)")
     ax2_bl.fill_between(pk_t_h[mask_24h], 0.0, pk_cis[mask_24h], color=c_cis, alpha=0.12)
-    ax2_bl.set_title("B. 0–24 h IV Cisplatin Bolus Zoom (True Exponential Decay)", fontsize=11, fontweight="bold")
+    ax2_bl.set_title("B. 0–24 h IV Cisplatin Zoom", fontsize=11, fontweight="bold")
     ax2_bl.set_xlabel("Time Post-Bolus (Hours)", fontsize=10, fontweight="bold")
     ax2_bl.set_ylabel("IV Cisplatin Plasma Conc. (mg/L)", fontsize=10, fontweight="bold", color=c_cis)
     ax2_bl.set_xlim(0.0, 24.0)
@@ -188,7 +186,7 @@ def generate_all_final_figures():
 
     # Induction 
     ax3_a = axes3[0]
-    ax3_a.plot(t_w, res_provencio.TSP1, label="Thrombospondin-1 Upregulation $TSP1(t)$", color="#8e44ad", lw=2.4, antialiased=True)
+    ax3_a.plot(t_w, res_provencio.TSP1, label="TSP-1 Upregulation", color="#8e44ad", lw=2.4, antialiased=True)
     ax3_a.plot(t_w, res_provencio.Phi_norm, label="Vascular Normalization Index $\\Phi_{norm}(t)$", color="#16a085", lw=2.8, antialiased=True)
     ax3_a.plot(t_w, res_provencio.y_vasc, label="Endothelial Network Support $y_{vasc}(t)$", color="#2980b9", lw=1.8, ls="-", antialiased=True)
 
@@ -198,9 +196,9 @@ def generate_all_final_figures():
     ax3_a.axhline(phi_thresh, color="#16a085", ls=":", lw=1.8,
                   label=f"Normalization Threshold ($\\Phi_{{norm}} = {phi_thresh:.2f}$)")
 
-    ax3_a.set_title("A. Longitudinal TSP-1 Induction & Normalization Index $\\Phi_{norm}(t)$", fontsize=12, fontweight="bold", pad=10)
+    ax3_a.set_title("A. TSP-1 & $\\Phi_{norm}(t)$", fontsize=12, fontweight="bold", pad=10)
     ax3_a.set_xlabel("Time from Treatment Initiation (Weeks)", fontsize=11, fontweight="bold")
-    ax3_a.set_ylabel("Normalized Dynamic Index (0.0 to 1.0)", fontsize=11, fontweight="bold")
+    ax3_a.set_ylabel("Vascular Normalization Index (0.0 to 1.0)", fontsize=11, fontweight="bold")
     ax3_a.set_xlim(0, 26)
     ax3_a.set_ylim(0.0, 1.12)
     ax3_a.grid(True, ls=":", alpha=0.4)
