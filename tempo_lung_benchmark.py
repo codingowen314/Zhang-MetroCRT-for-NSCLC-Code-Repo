@@ -1,47 +1,33 @@
 """
-phase3_tempo_lung_validation.py
+tempo_lung_benchmark.py
 ================================
-Phase 3 External In Silico Clinical Trial Validation of the Coupled
-Pharmacokinetic/Pharmacodynamic (PK/PD) Model Against TEMPO LUNG Trial Data.
+Benchmarking of the baseline model against TEMPO LUNG trial data.
 
-Clinical Trial Reference:
--------------------------
-Barlesi F, et al. Phase Ia/Ib and Phase II/III Studies of Metronomic Oral
-Vinorelbine in Non-Small Cell Lung Cancer (NSCLC) and Malignant Pleural
-Mesothelioma (TEMPO LUNG Trial). Cancer Chemother Pharmacol / Ann Oncol.
 
-Biological & Pharmacological Architecture:
-------------------------------------------
-1. Pharmacokinetics (PK): 3-compartment linear open disposition model with
-   first-order oral absorption and distribution lag (Variol et al., 2002).
-2. Pharmacodynamics (PD) Toxicity: 5-compartment semi-mechanistic granulopoiesis
-   cascade mapping bone marrow myelosuppression and neutropenia (Friberg et al., 2002).
-3. Pharmacodynamics (PD) Efficacy: 5-compartment tumor-angiogenesis dynamics with
-   Gompertzian growth, vascular carrying capacity constraints, differential
-   chemosensitivity, and chemoresistance emergence (Ciccolini et al., 2017; Barlesi et al., 2010).
+1. PK adapted from Variol et al. 2002.
+2. PD Toxicity adapted from Friberg et al. 2002.
+3. PD Efficacy: adapted from Ciccolini et al., 2017 and Barlesi et al., 2010.
 
-Master Coupled State Vector (14 Compartments):
-----------------------------------------------
+State Vector
   PK Compartments:
-    y[0]  -> q_depot       : Gastrointestinal absorption site drug mass (mg)
-    y[1]  -> q_c           : Central intravascular compartment drug mass (mg)
+    y[0]  -> q_depot       : GI absorption site drug mass (mg)
+    y[1]  -> q_c           : Central compartment drug mass (mg)
     y[2]  -> q_p2          : Shallow peripheral tissue drug mass (mg)
-    y[3]  -> q_p3          : Deep peripheral tissue reservoir drug mass (mg)
-  PD Toxicity (Friberg Granulopoiesis Cascade):
-    y[4]  -> PROL          : Proliferating bone marrow hematopoietic stem pool (10^9 cells/L)
-    y[5]  -> TR1           : Non-mitotic maturation stage 1 - myelocytes (10^9 cells/L)
-    y[6]  -> TR2           : Non-mitotic maturation stage 2 - metamyelocytes (10^9 cells/L)
-    y[7]  -> TR3           : Non-mitotic maturation stage 3 - band cells (10^9 cells/L)
+    y[3]  -> q_p3          : Deep peripheral tissue drug mass (mg)
+  PD Toxicity:
+    y[4]  -> PROL          : Proliferating bone marrow stem cells (10^9 cells/L)
+    y[5]  -> TR1           : Non-mitotic maturation 1 (10^9 cells/L)
+    y[6]  -> TR2           : Non-mitotic maturation 2 (10^9 cells/L)
+    y[7]  -> TR3           : Non-mitotic maturation 3 (10^9 cells/L)
     y[8]  -> CIRC          : Systemic circulating functional neutrophils (10^9 cells/L)
-  PD Efficacy (Ciccolini Tumor-Angiogenesis & Gompertzian Dynamics):
-    y[9]  -> y_dam_cyto   : Accumulated cytotoxic cellular damage in cancer cells (dimensionless)
+  PD Efficacy:
+    y[9]  -> y_dam_cyto   : Accumulated cellular damage in tumor (dimensionless)
     y[10] -> y_dam_angio  : Accumulated antiangiogenic damage in endothelial cells (dimensionless)
-    y[11] -> N            : Macroscopic tumor volume burden (mm^3)
+    y[11] -> N            : Tumor volume (mm^3)
     y[12] -> y_vasc       : Normalized endothelial vascular network support capacity (0 to 1)
-    y[13] -> y_res        : Cumulative index of acquired phenotypic chemoresistance
+    y[13] -> y_res        : Cumulative index of acquired tumor chemoresistance
 
-External Validation Target Bounds (TEMPO LUNG Trial):
-------------------------------------------------------
+Target Bounds (TEMPO LUNG Trial):
   1. Grade 3-4 Neutropenia Incidence:
      - Metronomic Schedule: Empirical Target ~10.8% (95% CI: [5.2%, 19.8%])
      - Standard Schedule:   Empirical Target ~42.0% (95% CI: [31.8%, 52.8%])
