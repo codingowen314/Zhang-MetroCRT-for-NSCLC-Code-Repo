@@ -577,7 +577,7 @@ def plot_validation_diagnostics(
     cohort_results: Dict[str, Any],
     endpoints: Dict[str, Any],
     validation_report: Dict[str, Any],
-    save_path: str = "pd_toxicity_submodel_validation_diagnostics.png",
+    save_path: str = "pd_toxicity_submodel_diagnostics.png",
 ) -> None:
     """
       - Panel A: circulating neutrophil trajectories and CTCAE thresholds.
@@ -615,9 +615,9 @@ def plot_validation_diagnostics(
     ax1.axhline(1.0, color="#D35400", linestyle="--", lw=1.6, label="Grade 3 Severe ($1.0\\times 10^9$/L)")
     ax1.axhline(0.5, color="#7B241C", linestyle=":", lw=1.2, label="Grade 4 Critical ($0.5\\times 10^9$/L)")
 
-    ax1.set_title(f"A. Circulating Neutrophil Trajectories & CTCAE Bounds (N={n_patients})", fontsize=11, fontweight="bold")
+    ax1.set_title(f"A. Circulating Neutrophils & CTCAE Bounds (N={n_patients})", fontsize=11, fontweight="bold")
     ax1.set_xlabel("Time Post-Dose (Days)", fontsize=10)
-    ax1.set_ylabel("Absolute Neutrophil Count ($10^9$ cells/L)", fontsize=10)
+    ax1.set_ylabel("Neutrophil Count ($10^9$ cells/L)", fontsize=10)
     ax1.set_ylim(0.0, 10.0)
     ax1.grid(True, linestyle=":", alpha=0.6)
     ax1.legend(loc="upper right", framealpha=0.9, fontsize=8)
@@ -635,7 +635,7 @@ def plot_validation_diagnostics(
     ax2.fill_between(t_days, cp_p5, cp_p95, color="#16A085", alpha=0.2, label="5th - 95th Percentile Band")
     ax2.plot(t_days, cp_p50, color="#0E6251", lw=2.0, label=r"Median Central Plasma $C_p$")
 
-    ax2.set_title("B. Oral Vinorelbine Pharmacokinetic Disposition (60-30-60 mg Weekly)", fontsize=11, fontweight="bold")
+    ax2.set_title("B. Vinorelbine PK", fontsize=11, fontweight="bold")
     ax2.set_xlabel("Time Post-Dose (Days)", fontsize=10)
     ax2.set_ylabel("Plasma Concentration $C_p$ (ng/mL) [Log Scale]", fontsize=10)
     ax2.set_yscale("log")
@@ -744,7 +744,7 @@ def plot_validation_diagnostics(
     ax3.set_xlim(0, 100)
     ax3.set_ylim(-0.5, 1.5)
     ax3.set_xlabel("Incidence Proportion (%)", fontsize=10)
-    ax3.set_title("C. PD Toxicity Benchmarking Forest Plot (Model vs. Trial 95% CI)", fontsize=11, fontweight="bold")
+    ax3.set_title("C. PD Toxicity Benchmarking Forest Plot", fontsize=11, fontweight="bold")
     ax3.grid(True, linestyle=":", alpha=0.6, axis="x")
     ax3.legend(loc="lower right", framealpha=0.9, fontsize=8)
 
@@ -786,7 +786,7 @@ def plot_validation_diagnostics(
 def generate_validation_artifact(
     validation_report: Dict[str, Any],
     endpoints: Dict[str, Any],
-    artifact_path: str = "pd_toxicity_submodel_validation_report.md",
+    artifact_path: str = "pd_toxicity_submodel_report.md",
 ) -> None:
     """
     md report
@@ -851,7 +851,7 @@ if __name__ == "__main__":
     val_report = conduct_clinical_validation(endpoints)
 
     print("\n" + "=" * 80)
-    print("                      CLINICAL VALIDATION RESULTS TABLE")
+    print("                      RESULTS TABLE")
     print("=" * 80)
     print(f"{'Safety Endpoint':<35} | {'Trial Target':<12} | {'95% CI Bounds':<18} | {'Simulated':<12} | {'Status':<6}")
     print("-" * 88)
