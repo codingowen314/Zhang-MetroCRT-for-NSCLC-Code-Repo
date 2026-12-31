@@ -625,8 +625,8 @@ def plot_monte_carlo_validation(
     ax1.text(26, ax1.get_ylim()[1] * 0.88, "Day 2 (30 mg)", fontsize=9, fontweight="bold", color="#2C3E50")
     ax1.text(74, ax1.get_ylim()[1] * 0.88, "Day 4 (60 mg)", fontsize=9, fontweight="bold", color="#2C3E50")
 
-    ax1.set_title("A. 60-30-60 mg Weekly PK Trajectory (N=1,000 Cohort)", fontsize=12, fontweight="bold")
-    ax1.set_xlabel("Time Post First Dose (hours)", fontsize=10)
+    ax1.set_title("A. 60-30-60 mg Weekly PK (N=1,000)", fontsize=12, fontweight="bold")
+    ax1.set_xlabel("Time After First Dose (hours)", fontsize=10)
     ax1.set_ylabel("Central Plasma Vinorelbine (ng/mL)", fontsize=10)
     ax1.set_yscale("log")
     ax1.set_ylim(bottom=0.01)
@@ -690,7 +690,7 @@ def plot_monte_carlo_validation(
     ax2.set_yticklabels(labels, fontsize=9)
     ax2.invert_yaxis()
     ax2.set_xlabel("Ratio to Target Mean (Normalized Scale)", fontsize=10)
-    ax2.set_title("B. Simulated Endpoints vs. Barlesi 95% CI Benchmarks", fontsize=12, fontweight="bold")
+    ax2.set_title("B. Simulated Endpoints vs. TEMPO LUNG Benchmarks", fontsize=12, fontweight="bold")
     ax2.grid(True, linestyle=":", alpha=0.5)
     ax2.legend(loc="lower right", fontsize=8.5, framealpha=0.9)
 
@@ -701,7 +701,7 @@ def plot_monte_carlo_validation(
     ax3.hist(covariates["bsa"], bins=25, color="#16A085", alpha=0.6, density=True, label="BSA ($m^2$)")
     ax3_twin.hist(covariates["nlr"], bins=25, color="#8E44AD", alpha=0.4, density=True, label="NLR Ratio")
 
-    ax3.set_title("C. Virtual Cohort Covariates (BSA & NLR Distributions)", fontsize=12, fontweight="bold")
+    ax3.set_title("C. Virtual Cohort Covariates", fontsize=12, fontweight="bold")
     ax3.set_xlabel("BSA ($m^2$) [Green] / NLR Value [Purple]", fontsize=10)
     ax3.set_ylabel("Density (BSA)", color="#16A085", fontsize=10)
     ax3_twin.set_ylabel("Density (NLR)", color="#8E44AD", fontsize=10)
@@ -717,14 +717,14 @@ def plot_monte_carlo_validation(
     ax4.axvline(120.0, color="#2980B9", lw=2, linestyle="--", label="Target CL Mean (120 L/h)")
     ax4_twin.axvline(246.0, color="#D35400", lw=2, linestyle="--", label="Target AUC Mean (246 ng.h/mL)")
 
-    ax4.set_title(r"D. Cohort Exposure Distributions ($\mathrm{CL}$ & $\mathrm{AUC}_{0-24\mathrm{h}}$)", fontsize=12, fontweight="bold")
+    ax4.set_title(r"D. Exposure Distributions", fontsize=12, fontweight="bold")
     ax4.set_xlabel(r"Clearance ($\mathrm{L/h}$) [Blue] / $\mathrm{AUC}_{0-24\mathrm{h}}$ ($\mathrm{ng}\cdot\mathrm{h/mL}$) [Orange]", fontsize=10)
     ax4.set_ylabel("Density (CL)", color="#2980B9", fontsize=10)
     ax4_twin.set_ylabel(r"Density ($\mathrm{AUC}_{0-24\mathrm{h}}$)", color="#D35400", fontsize=10)
     ax4.grid(True, linestyle=":", alpha=0.5)
 
     plt.savefig(save_path, dpi=300, bbox_inches="tight")
-    print(f"Validation plot successfully saved to: {save_path}")
+    print(f"plot saved to: {save_path}")
     plt.close(fig)
 
 
@@ -733,7 +733,6 @@ def plot_monte_carlo_validation(
 # =============================================================================
 def main():
     print("=" * 88)
-    print("   VIRTUAL PATIENT GENERATION & FORWARD MONTE CARLO PK SIMULATION")
 
 
     cohort = VirtualPatientCohort(n_patients=1000, random_seed=42)
