@@ -1137,7 +1137,7 @@ Also incl the plotting of a graph.
     c_barb = "#9b59b6"
 
     # -------------------------------------------------------------------------
-    # PANEL 1: Tumor Volume V(t)
+    # Tumor Volume V(t)
     # -------------------------------------------------------------------------
     ax1 = axes[0, 0]
     t_w = res_control.time_weeks
@@ -1157,7 +1157,7 @@ Also incl the plotting of a graph.
     ax1.legend(loc="upper left", fontsize=8.5, framealpha=0.9)
 
     # -------------------------------------------------------------------------
-    # PANEL 2: Hematological Toxicity - Circulating Neutrophils CIRC(t)
+    # Hematological Toxicity - Circulating Neutrophils CIRC(t)
     # -------------------------------------------------------------------------
     ax2 = axes[0, 1]
     ax2.plot(t_w, res_control.CIRC, label="Control", color=c_ctrl, lw=1.5, ls="--")
@@ -1169,7 +1169,7 @@ Also incl the plotting of a graph.
     ax2.axhline(1.0, color="#e74c3c", ls="--", lw=1.4, label="Grade 3/4 Neutropenia ($<1.0 \\times 10^9$/L)")
     ax2.axhline(0.5, color="#c0392b", ls=":", lw=1.2, label="Grade 4 Neutropenia ($<0.5 \\times 10^9$/L)")
 
-    ax2.set_title("B. Friberg Myelosuppression: Neutrophil Count $\\text{CIRC}(t)$", fontsize=12, fontweight="bold")
+    ax2.set_title("B.  Myelosuppression: Neutrophil Count $\\text{CIRC}(t)$", fontsize=12, fontweight="bold")
     ax2.set_xlabel("Time (Weeks)", fontsize=11)
     ax2.set_ylabel("Absolute Neutrophil Count ($10^9$ cells/L)", fontsize=11)
     ax2.set_ylim(0, 6.0)
@@ -1177,7 +1177,7 @@ Also incl the plotting of a graph.
     ax2.legend(loc="lower right", fontsize=8.5, framealpha=0.9)
 
     # -------------------------------------------------------------------------
-    # PANEL 3: TSP-1 Upregulation & Vascular Normalization Index Phi_norm(t)
+    # TSP-1 Upregulation & Vascular Normalization Index Phi_norm(t)
     # -------------------------------------------------------------------------
     ax3 = axes[1, 0]
     ax3.plot(t_w, res_metrocrt.TSP1, label="Thrombospondin-1 (TSP-1)", color="#8e44ad", lw=2.2)
@@ -1192,7 +1192,7 @@ Also incl the plotting of a graph.
     ax3.legend(loc="center right", fontsize=9.0, framealpha=0.9)
 
     # -------------------------------------------------------------------------
-    # PANEL 4: Dynamic Oxygenation
+    # Dynamic Oxygenation
     # -------------------------------------------------------------------------
     ax4 = axes[1, 1]
     ax4.plot(t_w, res_metrocrt.f_aerobic * 100.0, label="Aerobic Fraction ($>20$ mmHg)", color="#27ae60", lw=2.2)
@@ -1207,7 +1207,7 @@ Also incl the plotting of a graph.
     ax4.legend(loc="center right", fontsize=9.0, framealpha=0.9)
 
     # -------------------------------------------------------------------------
-    # PANEL 5: Krogh Cylinder Radial Oxygen Diffusion Profile p(r)
+    # Krogh Cylinder Radial Oxygen Diffusion Profile p(r)
     # -------------------------------------------------------------------------
     ax5 = axes[2, 0]
     r_test = np.linspace(params_default.R_c, params_default.R_t_base, 200)
@@ -1250,7 +1250,7 @@ Also incl the plotting of a graph.
     ax5.legend(loc="upper right", fontsize=8.5, framealpha=0.9)
 
     # -------------------------------------------------------------------------
-    # PANEL 6: Linear-Quadratic Survival Curves S(D)
+    # Linear-Quadratic Survival Curves S(D)
     # -------------------------------------------------------------------------
     ax6 = axes[2, 1]
     dose_grid = np.linspace(0.0, 10.0, 100)
