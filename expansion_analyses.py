@@ -1140,7 +1140,7 @@ def main():
         lhs_nadir_crt=lhs_nadir_crt,
     )
 
-    print(f"\nALL REVISION ANALYSES COMPLETE in {time.perf_counter() - t_start_all:.1f}s!", flush=True)
+    print(f"\nALL ANALYSES COMPLETE)
 
 
 if __name__ == "__main__":
