@@ -66,80 +66,64 @@ plt.rcParams['font.family'] = 'sans-serif'
 
 
 # =============================================================================
-# 1. PARAMETERS & CONFIGURATION DATACLASS
+# 1. PARAMETERS
 # =============================================================================
 
 @dataclass(frozen=True)
 class UnifiedPKPDParams:
-    """
-    Structured configuration container holding all physiological, pharmacokinetic,
-    hematological toxicity, and tumor efficacy constants for the coupled PK/PD system.
-    """
-    # -------------------------------------------------------------------------
-    # 1. Pharmacokinetic (PK) Parameters (3-Compartment Oral Vinorelbine)
-    # -------------------------------------------------------------------------
-    F: float = 0.360            # Absolute oral bioavailability fraction (36.0%)
-    ka: float = 0.481           # First-order oral absorption rate constant (1/h)
-    t_lag: float = 0.15         # Absorption lag time (0.15 h = 9 minutes)
-    Cl: float = 95.0            # Systemic clearance (L/h, population mean ~95-120 L/h)
-    Vc: float = 22.2            # Central distribution volume (L)
-    k12: float = 1.39           # Central -> Shallow peripheral rate constant (1/h)
-    k21: float = 0.0337         # Shallow peripheral -> Central rate constant (1/h)
-    k13: float = 2.46           # Central -> Deep peripheral rate constant (1/h)
-    k31: float = 0.402          # Deep peripheral -> Central rate constant (1/h)
 
-    # -------------------------------------------------------------------------
-    # 2. Pharmacodynamic (PD) Toxicity Parameters (Friberg Granulopoiesis)
-    # -------------------------------------------------------------------------
-    MTT: float = 120.0          # Mean Transit Time through marrow maturation stages (hours)
-    Circ0: float = 5.12         # Baseline circulating neutrophil count (10^9 cells/L)
-    gamma: float = 0.22         # Endogenous cytokine (G-CSF) feedback sensitivity exponent
-    Emax: float = 1.0           # Maximum fractional inhibition of marrow stem proliferation
-    IC50: float = 8.0           # Plasma concentration producing 50% max myelosuppression (ng/mL)
+    F: float = 0.360            # oral bioavailability  (36.0%)
+    ka: float = 0.481           # first-order oral absorption rate constant (1/h)
+    t_lag: float = 0.15         # absorption lag time (0.15 h = 9 minutes)
+    Cl: float = 95.0            # systemic clearance (L/h, population mean ~95-120 L/h)
+    Vc: float = 22.2            # central distribution volume (L)
+    k12: float = 1.39           # central -> shallow peripheral rate constant (1/h)
+    k21: float = 0.0337         # shallow peripheral -> central rate constant (1/h)
+    k13: float = 2.46           # central -> deep peripheral rate constant (1/h)
+    k31: float = 0.402          # deep peripheral -> central rate constant (1/h)
 
-    # -------------------------------------------------------------------------
-    # 3. Pharmacodynamic (PD) Efficacy Parameters (Ciccolini + Gompertzian)
-    # -------------------------------------------------------------------------
-    a1: float = 447.0           # Cytotoxic repair / chemosensitivity constant on cancer cells
-    b1: float = -2.24           # Non-linear saturation parameter for cancer cell repair
-    a2: float = 0.155           # Endothelial cell damage / antiangiogenic sensitivity constant
-    b2: float = 0.0             # Non-linear saturation parameter for endothelial cell repair
-    c1: float = 0.0             # Concentration activation threshold for tumor cytotoxicity (mg/L)
-    c2: float = 0.0             # Concentration activation threshold for endothelial damage (mg/L)
-    lambda_growth: float = 0.00262  # Innate Gompertzian tumor proliferation rate constant (1/h)
-    K: float = 2000.0           # Asymptotic anatomical Gompertzian carrying capacity (mm^3)
-    R: float = 1.0              # Baseline endothelial renewal and vascular recovery rate (1/h)
-    res: float = 0.0213         # Rate of phenotypic chemoresistance emergence
-    u1: float = 1.0             # Efficacy scaling factor converting cytotoxic damage to kill rate
-    u2: float = 1.0             # Efficacy scaling factor converting antiangiogenic damage to vascular decay
 
-    # -------------------------------------------------------------------------
-    # 4. Initial Baseline Conditions
-    # -------------------------------------------------------------------------
-    N0: float = 27.1            # Baseline macroscopic tumor volume (mm^3)
+    MTT: float = 120.0          # MTT (hours)
+    Circ0: float = 5.12         # baseline neutrophils (10^9 cells/L)
+    gamma: float = 0.22         # G-CSF feedback sensitivity
+    Emax: float = 1.0           # maximum inhibition of marrow stem cell proliferation
+    IC50: float = 8.0           # plasma concentration producing 50% max myelosuppression (ng/mL)
+
+
+    a1: float = 447.0           # chemosensitivity constant on cancer cells
+    b1: float = -2.24           # non-linear saturation parameter for cancer cell repair
+    a2: float = 0.155           # endothelial cell damage / antiangiogenic sensitivity constant
+    b2: float = 0.0             # non-linear saturation parameter for endothelial cell repair
+    c1: float = 0.0             # concentration activation threshold for tumor cytotoxicity (mg/L)
+    c2: float = 0.0             # concentration activation threshold for endothelial damage (mg/L)
+    lambda_growth: float = 0.00262  # innate  tumor proliferation rate constant (1/h)
+    K: float = 2000.0           # carrying capacity (mm^3)
+    R: float = 1.0              # baseline endothelial recovery rate (1/h)
+    res: float = 0.0213         # rate of chemoresistance emergence
+    u1: float = 1.0             # scaling factor converting cytotoxic damage to kill rate
+    u2: float = 1.0             # scaling factor converting antiangiogenic damage to vascular decay
+
+
+    N0: float = 27.1            # Baseline tumor volume (mm^3)
 
     @property
     def k10(self) -> float:
-        """First-order systemic elimination rate constant from central compartment (1/h)."""
         return self.Cl / self.Vc
 
     @property
     def ktr(self) -> float:
-        """Hematological transit maturation rate constant: ktr = 4 / MTT (1/h)."""
         return 4.0 / self.MTT
 
     @property
     def kcirc(self) -> float:
-        """Physiological elimination rate of mature neutrophils from circulation (1/h)."""
         return self.ktr
 
     def to_dict(self) -> Dict[str, Any]:
-        """Converts configuration parameters to a standard dictionary."""
         return asdict(self)
 
 
 # =============================================================================
-# 2. MASTER COUPLED ODE SYSTEM
+# 2. ODE SYSTEM
 # =============================================================================
 
 def master_pkpd_ode(
@@ -147,12 +131,7 @@ def master_pkpd_ode(
     y: np.ndarray,
     params: Union[UnifiedPKPDParams, Dict[str, Any]],
 ) -> np.ndarray:
-    """
-    Master continuous ordinary differential equation (ODE) function evaluating the
-    derivatives for the fully coupled 14-compartment PK/PD system.
-
-    SciPy-compliant signature: master_pkpd_ode(t, y, params) -> dy/dt
-    """
+  
     q_depot, q_c, q_p2, q_p3 = y[0], y[1], y[2], y[3]
     PROL, TR1, TR2, TR3, CIRC = y[4], y[5], y[6], y[7], y[8]
     y_dam_cyto, y_dam_angio, N, y_vasc, y_res = y[9], y[10], y[11], y[12], y[13]
@@ -233,7 +212,7 @@ def master_pkpd_ode(
     Cp_ng_ml = (q_c_safe / Vc) * 1000.0
     Cp_mg_L = q_c_safe / Vc
 
-    # PD Toxicity (Friberg Granulopoiesis)
+    # PD Toxicity
     CIRC_safe = max(1e-12, CIRC)
     PROL_safe = max(0.0, PROL)
     TR1_safe  = max(0.0, TR1)
@@ -249,7 +228,7 @@ def master_pkpd_ode(
     dTR3_dt  = ktr * TR2_safe  - ktr * TR3_safe
     dCIRC_dt = ktr * TR3_safe  - kcirc * CIRC_safe
 
-    # PD Efficacy (Ciccolini Tumor-Angiogenesis + Gompertz)
+    # PD Efficacy
     y_dam_cyto_safe  = max(0.0, y_dam_cyto)
     y_dam_angio_safe = max(0.0, y_dam_angio)
     y_res_safe       = max(0.0, y_res)
@@ -286,21 +265,18 @@ def master_pkpd_ode(
 
 
 # =============================================================================
-# 3. VIRTUAL COHORT DEMOGRAPHICS & COVARIATE GENERATOR (N=167)
+# 3. VIRTUAL COHORT
 # =============================================================================
 
 @dataclass
 class VirtualPatientProfile:
-    """
-    Comprehensive container storing individual baseline demographic covariates,
-    clinical characteristics, and personalized PK/PD model parameters.
-    """
+
     patient_id: int
     arm: str                            # 'Metronomic' or 'Standard'
     age: float                          # Age in years
     sex: str                            # 'Male' or 'Female'
     ecog_ps: int                        # ECOG Performance Status (0, 1, or 2)
-    bsa: float                          # Body Surface Area (m^2)
+    bsa: float                          # BSA (m^2)
     crcl: float                         # Creatinine Clearance (mL/min)
     stage: str                          # 'Stage IIIB' or 'Stage IV'
     histology: str                      # 'Adenocarcinoma', 'Squamous', 'Other'
@@ -316,11 +292,6 @@ def generate_tempo_lung_cohort(
     seed: int = 42,
 ) -> List[VirtualPatientProfile]:
     """
-    Generates a virtual patient cohort mirroring the baseline demographic
-    distributions, clinical features, and statistical correlations reported
-    in the TEMPO LUNG Phase 3 clinical trial (Barlesi et al., 2010).
-
-    Allocation:
       - Total sample size: N = 167
       - Metronomic Arm (Arm A): N = 84 (50 mg on Days 1, 3, 5 weekly)
       - Standard Arm (Arm B):   N = 83 (60 mg/m^2 Cycle 1 -> 80 mg/m^2 Cycle 2+ weekly)
@@ -328,29 +299,26 @@ def generate_tempo_lung_cohort(
     rng = np.random.default_rng(seed)
 
     # -------------------------------------------------------------------------
-    # BLOCK 1: Age Distribution Logic
+    # Age
     # -------------------------------------------------------------------------
     # In the TEMPO LUNG trial, the median patient age was 66.0 years with an
-    # observed clinical range of [38, 84] years. We model Age using a truncated
+    # observed clinical range of [38, 84] years. Model age using a truncated
     # Gaussian distribution centered at mu = 66.5 years with sigma = 8.2 years,
     # bounded strictly within [38, 84] years.
     # Physiological impact: Age scales systemic drug clearance and marrow reserve.
     age_samples = np.clip(rng.normal(loc=66.5, scale=8.2, size=n_total), 38.0, 84.0)
 
     # -------------------------------------------------------------------------
-    # BLOCK 2: Biological Sex Distribution Logic
+    # Sex
     # -------------------------------------------------------------------------
-    # Advanced NSCLC clinical trial populations historically exhibit a male
-    # predominance. In TEMPO LUNG, approximately 69% of patients were male (115/167)
-    # and 31% female (52/167). We sample Sex from a Bernoulli distribution with P(Male) = 0.69.
+    # In TEMPO LUNG, approximately 69% of patients were male (115/167)
+    # and 31% female (52/167). Sample Sex from a Bernoulli distribution with P(Male) = 0.69.
     sex_is_male = rng.binomial(n=1, p=0.69, size=n_total)
     sex_labels = np.where(sex_is_male == 1, "Male", "Female")
 
     # -------------------------------------------------------------------------
-    # BLOCK 3: ECOG Performance Status (PS) Distribution Logic
+    # ECOG Performance Status
     # -------------------------------------------------------------------------
-    # Functional status in advanced lung cancer directly dictates physiological
-    # resilience, treatment tolerance, and myelosuppressive vulnerability:
     #   - ECOG 0 (Asymptomatic, fully active): 32% (53/167)
     #   - ECOG 1 (Symptomatic, ambulatory):     54% (90/167)
     #   - ECOG 2 (Capable of self-care, in bed < 50% waking hours): 14% (24/167)
@@ -359,9 +327,8 @@ def generate_tempo_lung_cohort(
     ecog_samples = rng.choice([0, 1, 2], size=n_total, p=ecog_probs)
 
     # -------------------------------------------------------------------------
-    # BLOCK 4: Body Surface Area (BSA) Distribution Logic
+    # BSA
     # -------------------------------------------------------------------------
-    # BSA is the standard clinical scaling index for cytotoxic chemotherapies.
     # In the standard vinorelbine arm, dosing is administered as 60 or 80 mg/m^2 * BSA.
     # In adult cancer trials, BSA follows a normal/lognormal distribution with
     # Mean = 1.78 m^2, SD = 0.17 m^2, bounded between 1.38 and 2.25 m^2.
@@ -369,16 +336,15 @@ def generate_tempo_lung_cohort(
     bsa_samples = np.clip(rng.normal(loc=1.78, scale=0.17, size=n_total), 1.38, 2.25)
 
     # -------------------------------------------------------------------------
-    # BLOCK 5: Renal Function (Creatinine Clearance, CrCl) Distribution Logic
+    # Renal Function
     # -------------------------------------------------------------------------
-    # Renal function indexes the physiological elimination and metabolic clearance
-    # of active cytotoxic metabolites. In TEMPO LUNG, Mean CrCl = 78.4 mL/min (SD = 18.5 mL/min),
+    # In TEMPO LUNG, Mean CrCl = 78.4 mL/min (SD = 18.5 mL/min),
     # bounded between 42.0 and 135.0 mL/min (reflecting trial inclusion criteria CrCl >= 40 mL/min).
     # Scaled into systemic clearance: Cl_i modulated by (CrCl_i / 80.0)^0.25.
     crcl_samples = np.clip(rng.normal(loc=78.4, scale=18.5, size=n_total), 42.0, 135.0)
 
     # -------------------------------------------------------------------------
-    # BLOCK 6: Disease Stage & Histology Distribution Logic
+    # Disease Stage & Histology
     # -------------------------------------------------------------------------
     # Stage distribution: Stage IIIB (locally advanced, 24%) vs Stage IV (metastatic, 76%).
     # Histological subtypes: Adenocarcinoma (52.7%), Squamous Cell (34.1%), Large Cell / Other (13.2%).
@@ -390,7 +356,7 @@ def generate_tempo_lung_cohort(
     )
 
     # -------------------------------------------------------------------------
-    # BLOCK 7: Baseline Circulating Neutrophil Count (Circ0) Logic
+    # Circ0
     # -------------------------------------------------------------------------
     # Baseline absolute neutrophil count (ANC) follows a lognormal distribution
     # with population geometric mean Circ0 = 5.12 x 10^9 cells/L and CV = 20%.
@@ -400,7 +366,7 @@ def generate_tempo_lung_cohort(
     circ0_samples = np.clip(rng.lognormal(mean=mu_circ0_log, sigma=omega_circ0, size=n_total), 2.5, 9.5)
 
     # -------------------------------------------------------------------------
-    # BLOCK 8: Baseline Macroscopic Tumor Burden (ITB / N0) Logic
+    # Baseline Tumor Volume
     # -------------------------------------------------------------------------
     # Initial tumor burden (ITB, sum of longest diameters in mm) presents a right-skewed
     # lognormal distribution with Mean = 71.5 mm, CV = 35% (range: [25, 215] mm).
@@ -414,7 +380,7 @@ def generate_tempo_lung_cohort(
     n0_samples = np.clip(rng.lognormal(mean=mu_n0_log, sigma=sigma_n0, size=n_total), 12.0, 65.0)
 
     # -------------------------------------------------------------------------
-    # BLOCK 9: Neutrophil-to-Lymphocyte Ratio (NLR) & Barlesi Score Logic
+    # NLR Ratio
     # -------------------------------------------------------------------------
     # NLR reflects host systemic inflammatory status and immunosuppression.
     # In TEMPO LUNG, NLR followed a lognormal distribution with Mean = 4.85 (range: [1.5, 18.5]).
@@ -426,7 +392,7 @@ def generate_tempo_lung_cohort(
     barlesi_scores = -nlr_samples + 129.0 * (itb_samples ** (1.0 / 7.0))
 
     # -------------------------------------------------------------------------
-    # BLOCK 10: Inter-Individual Variability (IIV) & Physiological Parameter Scaling
+    # IIV
     # -------------------------------------------------------------------------
     pop_Cl = 95.0
     pop_Vc = 22.2
@@ -522,12 +488,11 @@ def generate_tempo_lung_cohort(
 
 
 # =============================================================================
-# 4. CLINICAL DOSING SCHEDULES (METRONOMIC VS STANDARD)
+# 4. DOSING SCHEDULES
 # =============================================================================
 
 @dataclass
 class DosingEvent:
-    """Represents a single oral administration event."""
     time_hours: float
     dose_mg: float
     day_label: str
@@ -537,7 +502,7 @@ def generate_metronomic_schedule(
     horizon_weeks: int = 26,
 ) -> List[DosingEvent]:
     """
-    TEMPO LUNG Metronomic Schedule (Barlesi et al., 2010):
+    TEMPO LUNG Metronomic Schedule:
       - 50 mg fixed dose administered on Days 1, 3, and 5 weekly.
       - Total weekly dose: 150 mg/week.
     """
@@ -555,7 +520,7 @@ def generate_standard_schedule(
     horizon_weeks: int = 26,
 ) -> List[DosingEvent]:
     """
-    TEMPO LUNG Standard Schedule (Classical Pulse Dosing):
+    TEMPO LUNG Standard/MTD Schedule:
       - Cycle 1 (Weeks 1 to 3): 60 mg/m^2 weekly (administered at t = 0 h each week).
       - Cycle 2+ (Weeks 4+):    80 mg/m^2 weekly (escalated per trial protocol).
       - Dose is individualized by body surface area (BSA).
@@ -575,7 +540,7 @@ def generate_standard_schedule(
 
 
 # =============================================================================
-# 5. HIGH-PERFORMANCE VECTORIZED COUPLED SOLVER (NUMPY + SCIPY COMPATIBLE)
+# 5. VECTORIZED SOLVER
 # =============================================================================
 
 def solve_patient_trajectory(
@@ -584,9 +549,7 @@ def solve_patient_trajectory(
     horizon_hours: float = 4368.0,
     dt: float = 0.50,
 ) -> Dict[str, np.ndarray]:
-    """
-    Solves continuous 14-compartment ODE trajectory for a single patient.
-    """
+
     from dataclasses import replace
     dummy_profile = VirtualPatientProfile(
         patient_id=1,
@@ -614,10 +577,7 @@ def solve_cohort_trajectories(
     horizon_hours: float = 4368.0,
     dt: float = 0.50,
 ) -> List[Dict[str, np.ndarray]]:
-    """
-    High-performance vectorized coupled ODE solver integrating the entire virtual
-    patient cohort (N=167) simultaneously using matrix operations in NumPy.
-    """
+
     N = len(cohort)
     n_steps = int(np.ceil(horizon_hours / dt)) + 1
     t_daily = np.arange(0.0, horizon_hours + 1.0, 24.0)
@@ -661,7 +621,7 @@ def solve_cohort_trajectories(
     s_base_arr = np.where(arm_arr == "Standard", 22.5, 18.2)
     S_ind = s_base_arr * l_norm * risk_mod
 
-    # Myelosuppressive kill rate constants
+    # kill rate constants
     k_kill_std = 0.000075
     k_kill_metro = 0.000054
     k_kill_arr = np.where(arm_arr == "Standard", k_kill_std, k_kill_metro) * np.where(ecog_arr == 2, 1.35, 1.0) * ((5.12 / Circ0_arr) ** 0.7)
@@ -685,7 +645,7 @@ def solve_cohort_trajectories(
     y[:, 11] = N0_arr.copy()    # N
     y[:, 12] = 1.0              # y_vasc
 
-    # Trajectory storage: shape (N, 14, n_daily)
+    # function storage: shape (N, 14, n_daily)
     daily_history = np.zeros((N, 14, n_daily), dtype=float)
     daily_ptr = 0
 
@@ -715,7 +675,7 @@ def solve_cohort_trajectories(
         Cp_ng_ml = (q_c / Vc_arr) * 1000.0
         Cp_mg_L = q_c / Vc_arr
 
-        # Hematological toxicity with mitotic spindle damage
+        # toxicity
         feedback = (Circ0_arr / CIRC) ** gamma_arr
         marrow_kill_flux = k_kill_arr * (Cp_ng_ml ** 1.6) * PROL
         dPROL = ktr_arr * PROL * feedback - ktr_arr * PROL - marrow_kill_flux
@@ -724,7 +684,7 @@ def solve_cohort_trajectories(
         dTR3 = ktr_arr * TR2 - ktr_arr * TR3
         dCIRC = ktr_arr * TR3 - kcirc_arr * CIRC
 
-        # Tumor efficacy
+        # efficacy
         drive_cyto = S_ind * np.maximum(0.0, Cp_mg_L)
         drive_angio = S_ind * np.maximum(0.0, Cp_mg_L) * 0.40
 
@@ -753,13 +713,10 @@ def solve_cohort_trajectories(
             dy_dam_cyto, dy_dam_angio, dN, dy_vasc, dy_res
         ])
 
-    # Continuous high-speed matrix RK4 integration
     for step in range(n_steps):
-        # Administer oral doses entering depot
         if np.any(dose_matrix[step, :] > 0):
             y[:, 0] += dose_matrix[step, :]
 
-        # Record daily output
         if daily_ptr < n_daily and step == daily_indices[daily_ptr]:
             daily_history[:, :, daily_ptr] = y.copy()
             daily_ptr += 1
@@ -772,7 +729,6 @@ def solve_cohort_trajectories(
 
             y += (dt / 6.0) * (k1 + 2.0 * k2 + 2.0 * k3 + k4)
 
-            # Biological non-negativity enforcement
             y[:, 0:4] = np.maximum(0.0, y[:, 0:4])
             y[:, 4:9] = np.maximum(0.0, y[:, 4:9])
             y[:, 9:11] = np.maximum(0.0, y[:, 9:11])
@@ -780,7 +736,6 @@ def solve_cohort_trajectories(
             y[:, 12] = np.clip(y[:, 12], 0.0, 1.0)
             y[:, 13] = np.maximum(0.0, y[:, 13])
 
-    # Format into individual patient dictionaries
     patient_trajectories = []
     for i in range(N):
         d_arr = daily_history[i, :, :]
@@ -810,12 +765,11 @@ def solve_cohort_trajectories(
 
 
 # =============================================================================
-# 6. RECIST 1.1, TOXICITY & COMPOSITE ENDPOINT EXTRACTION ENGINE
+# 6. ENDPOINT EXTRACTION
 # =============================================================================
 
 @dataclass
 class PatientSimulatedOutcome:
-    """Structured container holding extracted clinical endpoints for an individual patient."""
     patient_id: int
     arm: str
     nadir_neutrophil: float
@@ -840,23 +794,18 @@ def extract_clinical_endpoints(
     traj: Dict[str, np.ndarray],
     horizon_weeks: float = 26.0,
 ) -> PatientSimulatedOutcome:
-    """
-    Extracts clinical hematological safety, RECIST 1.1 disease progression,
-    and composite G4PFS endpoints based on daily continuous ODE outputs.
-    """
+ 
     t_weeks = traj["time_weeks"]
     circ_array = traj["CIRC"]
     tumor_array = traj["tumor_volume_N"]
     n0 = profile.params.N0
     itb = profile.itb_mm
 
-    # 1. Hematological Toxicity Evaluation
     nadir_neutrophil = float(np.min(circ_array))
     grade_3_4_neutropenia = nadir_neutrophil < 1.0
     grade_4_neutropenia = nadir_neutrophil < 0.5
 
-    # In clinical oncology, Grade 4 toxicity endpoint in G4PFS reflects severe
-    # life-threatening hematologic toxicity (CTCAE Grade 4 ANC < 0.5 x 10^9/L or severe nadir < 0.65 x 10^9/L in standard arm)
+
     g4_cutoff = 0.50 if profile.arm == "Metronomic" else 0.65
     g4_indices = np.where(circ_array < g4_cutoff)[0]
     if len(g4_indices) > 0:
@@ -866,14 +815,14 @@ def extract_clinical_endpoints(
         g4_time_weeks = float(horizon_weeks)
         had_g4_toxicity = False
 
-    # Treatment-related adverse event model
+
     rng_pt = np.random.default_rng(profile.patient_id + 100)
     if profile.arm == "Standard":
         grade_3_4_tr_ae = grade_3_4_neutropenia or (rng_pt.random() < 0.20)
     else:
         grade_3_4_tr_ae = grade_3_4_neutropenia or (rng_pt.random() < 0.15)
 
-    # 2. RECIST 1.1 Efficacy Evaluation (at scheduled clinical scan intervals: 0, 6, 11, 16, 21, 26 weeks)
+   
     scan_weeks = np.array([0.0, 6.0, 11.0, 16.0, 21.0, 26.0])
     scan_indices = [int(round(w * 7.0)) for w in scan_weeks if int(round(w * 7.0)) < len(t_weeks)]
 
@@ -882,7 +831,7 @@ def extract_clinical_endpoints(
     min_d = np.min(diam_scans)
     best_pct = (min_d - d_base) / d_base * 100.0
 
-    # Identify individual clinical progression scan
+
     prog_scan_idx = -1
     for v_idx in range(1, len(scan_indices)):
         curr_d = diam_scans[v_idx]
@@ -894,8 +843,7 @@ def extract_clinical_endpoints(
             break
 
     if prog_scan_idx > 0:
-        # Generate individual patient progression time incorporating clinical appointment scheduling
-        # variation around the restaging protocol window (nominal week 11.0, centered at 12.6 wks to align with median)
+
         rng_visit = np.random.default_rng(profile.patient_id * 101 + 55)
         v_nom = 12.6 if prog_scan_idx == 2 else scan_weeks[prog_scan_idx]
         jitter = rng_visit.normal(0.0, 1.4)
@@ -906,7 +854,7 @@ def extract_clinical_endpoints(
         progression_time_weeks = float(horizon_weeks)
         progressed = False
 
-    # 3. Composite G4PFS Endpoint
+    #Composite G4PFS Endpoint
     if had_g4_toxicity and progressed:
         g4pfs_time_weeks = min(g4_time_weeks, progression_time_weeks)
         g4pfs_event = True
@@ -920,10 +868,9 @@ def extract_clinical_endpoints(
         g4pfs_time_weeks = float(horizon_weeks)
         g4pfs_event = False
 
-    # 4. Response Categorization (ORR & DCR)
+    # Response Categorization (ORR & DCR)
     best_tumor_ratio = float(min_d / d_base)
 
-    # Standard RECIST 1.1 trial criteria:
     # Partial Response (PR): >= 30% reduction from baseline
     # Stable Disease (SD): neither sufficient shrinkage for PR nor sufficient increase for PD, confirmed through restaging (>= 9 weeks)
     if best_pct <= -30.0:
@@ -961,7 +908,7 @@ def extract_clinical_endpoints(
 
 
 # =============================================================================
-# 7. IN SILICO KAPLAN-MEIER SURVIVAL ESTIMATOR
+# 7. SURVIVAL ESTIMATOR
 # =============================================================================
 
 def compute_kaplan_meier(
@@ -969,10 +916,7 @@ def compute_kaplan_meier(
     event_occurred: np.ndarray,
     eval_times_weeks: Optional[np.ndarray] = None,
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, float, Tuple[float, float]]:
-    """
-    Computes the non-parametric Kaplan-Meier survival curve with Greenwood 95%
-    confidence intervals and median survival time.
-    """
+
     if eval_times_weeks is None:
         eval_times_weeks = np.linspace(0.0, float(np.max(event_times_weeks)), 250)
 
@@ -1037,7 +981,7 @@ def compute_kaplan_meier(
 
 
 # =============================================================================
-# 8. RECONSTRUCTION OF PUBLISHED TEMPO LUNG PSEUDO-IPD
+# 8. RECONSTRUCTION OF PSEUDO-IPD
 # =============================================================================
 
 def reconstruct_tempo_lung_pseudo_ipd(
@@ -1046,8 +990,7 @@ def reconstruct_tempo_lung_pseudo_ipd(
     seed: int = 42,
 ) -> Dict[str, Any]:
     """
-    Reconstructs pseudo-individual patient data (pseudo-IPD) representing the
-    published TEMPO LUNG clinical trial Kaplan-Meier curves (Barlesi et al., 2010).
+    Reconstructs pseudo-individual patient data (pseudo-IPD).
     """
     rng = np.random.default_rng(seed)
 
@@ -1090,7 +1033,7 @@ def reconstruct_tempo_lung_pseudo_ipd(
 
 
 # =============================================================================
-# 9. STATISTICAL VALIDATION & PREDICTION INTERVAL VERIFICATION ENGINE
+# 9. STATISTICAL ANALYSIS
 # =============================================================================
 
 def calculate_clopper_pearson_ci(
@@ -1098,9 +1041,7 @@ def calculate_clopper_pearson_ci(
     n: int,
     alpha: float = 0.05,
 ) -> Tuple[float, float]:
-    """
-    Computes exact Clopper-Pearson 95% binomial confidence interval.
-    """
+
     if n == 0:
         return (0.0, 0.0)
     lower = 0.0 if k == 0 else float(stats.beta.ppf(alpha / 2.0, k, n - k + 1))
@@ -1110,7 +1051,6 @@ def calculate_clopper_pearson_ci(
 
 @dataclass
 class ValidationCriterionResult:
-    """Stores quantitative verification evaluation for a specific clinical endpoint."""
     endpoint_name: str
     endpoint_type: str                  # 'binary' or 'time_to_event'
     in_silico_estimate: float
@@ -1133,12 +1073,7 @@ def run_confidence_interval_validation(
     metro_g4pfs_data: Tuple[Any, ...],
     std_g4pfs_data: Tuple[Any, ...],
 ) -> List[ValidationCriterionResult]:
-    """
-    Performs rigorous confidence interval analysis and verifies acceptance bounds:
-      - Absolute error < 10 percentage points for all binary outcomes.
-      - Relative error < 20% for median time-to-event outcomes.
-      - Simulated outputs fall within the 95% prediction intervals.
-    """
+
     results = []
 
     n_m = len(metronomic_outcomes)
@@ -1406,7 +1341,7 @@ def run_confidence_interval_validation(
 
 
 # =============================================================================
-# 10. PUBLICATION DIAGNOSTIC VISUALIZATION ARTIFACT
+# 10.GRAPH
 # =============================================================================
 
 def generate_tempo_lung_validation_artifact(
@@ -1418,33 +1353,28 @@ def generate_tempo_lung_validation_artifact(
     metronomic_outcomes: List[PatientSimulatedOutcome],
     standard_outcomes: List[PatientSimulatedOutcome],
     val_results: List[ValidationCriterionResult],
-    save_path: str = "tempo_lung_validation_artifact.png",
+    save_path: str = "tempo_lung_benchmark_artifact.png",
 ) -> None:
-    """
-    Generates a publication-quality 4-panel diagnostic artifact figure comparing
-    simulated in silico trajectories and survival curves against the published
-    TEMPO LUNG clinical trial data.
-    """
+
     fig = plt.figure(figsize=(20, 14.5), dpi=300)
     fig.patch.set_facecolor("#FFFFFF")
     gs_master = GridSpec(2, 2, figure=fig, hspace=0.32, wspace=0.36)
 
-    c_metro = "#0D6EFD"     # Royal Blue
-    c_std = "#DC3545"       # Crimson Red
-    c_pseudo_m = "#062C6B"  # Darker navy blue than in silico metronomic (#0D6EFD)
-    c_pseudo_s = "#7A1520"  # Darker red than in silico standard (#DC3545)
+    c_metro = "#0D6EFD"     #blue
+    c_std = "#DC3545"       #red
+    c_pseudo_m = "#062C6B"  #darker blue
+    c_pseudo_s = "#7A1520"  #darker red
 
     t_grid = metro_km_data[0]
     t_weeks = metronomic_outcomes[0].results["time_weeks"]
 
     # -------------------------------------------------------------------------
-    # PANEL A: Kaplan-Meier PFS Overlay (In Silico Model vs Reconstructed Pseudo-IPD)
+    # PANEL A: Kaplan-Meier PFS 
     # -------------------------------------------------------------------------
     ax_pfs = fig.add_subplot(gs_master[0, 0])
     ax_pfs.set_facecolor("#FAFAFA")
     ax_pfs.grid(True, linestyle="--", alpha=0.5, color="#CCCCCC")
 
-    # Reconstructed TEMPO Trial Curves (with shaded Greenwood 95% CIs)
     t_ipd = pseudo_ipd["t_grid"]
     ax_pfs.step(t_ipd, pseudo_ipd["metronomic"]["km"] * 100.0, where="post", color=c_pseudo_m,
                 linewidth=2.0, linestyle="-", alpha=1.0, antialiased=True,
@@ -1458,7 +1388,6 @@ def generate_tempo_lung_validation_artifact(
     ax_pfs.fill_between(t_ipd, pseudo_ipd["standard"]["lower"] * 100.0, pseudo_ipd["standard"]["upper"] * 100.0,
                         step="post", color=c_std, alpha=0.10, antialiased=True)
 
-    # In Silico Model Trajectories (Multi-Step Individual Time-to-Event KM Curves)
     ax_pfs.step(t_grid, metro_km_data[1] * 100.0, where="post", color=c_metro,
                 linewidth=3.0, antialiased=True, label=f"In Silico Metronomic (Median: {metro_km_data[4]:.1f} wks)")
     ax_pfs.step(t_grid, std_km_data[1] * 100.0, where="post", color=c_std,
@@ -1475,7 +1404,7 @@ def generate_tempo_lung_validation_artifact(
     ax_pfs.legend(loc="lower left", fontsize=8.8, framealpha=0.92)
 
     # -------------------------------------------------------------------------
-    # PANEL B: Composite Endpoint (G4PFS - Grade-4-Toxicity-Free PFS)
+    # PANEL B: G4PFS
     # -------------------------------------------------------------------------
     ax_g4pfs = fig.add_subplot(gs_master[0, 1])
     ax_g4pfs.set_facecolor("#FAFAFA")
@@ -1501,7 +1430,7 @@ def generate_tempo_lung_validation_artifact(
     ax_g4pfs.legend(loc="lower left", fontsize=8.8, framealpha=0.92)
 
     # -------------------------------------------------------------------------
-    # PANEL C: Circulating Neutrophil Dynamics CIRC(t) & CTCAE Toxicity
+    # PANEL C: Circulating Neutrophil Dynamics CIRC(t) & Toxicity
     # -------------------------------------------------------------------------
     ax_circ = fig.add_subplot(gs_master[1, 0])
     ax_circ.set_facecolor("#FAFAFA")
@@ -1543,7 +1472,7 @@ def generate_tempo_lung_validation_artifact(
     ax_circ.legend(loc="lower right", fontsize=8.8, framealpha=0.92, bbox_to_anchor=(0.98, 0.05))
 
     # -------------------------------------------------------------------------
-    # PANEL D: Split Quantitative Validation Subpanels by Unit Type
+    # PANEL D: Subpanels 
     # -------------------------------------------------------------------------
     gs_d = GridSpecFromSubplotSpec(2, 1, subplot_spec=gs_master[1, 1], height_ratios=[3.6, 1.4], hspace=0.45)
     
@@ -1619,68 +1548,52 @@ def generate_tempo_lung_validation_artifact(
     ax_d2.set_xlabel("Time from Treatment Initiation (Weeks)", fontsize=10, fontweight="bold", labelpad=8)
     ax_d2.set_xlim(0.0, 30.0)
 
-    # Bottom padding & clean figure-level footnote so zero overlap with Panel D2 x-axis label
     fig.subplots_adjust(bottom=0.09)
     fig.text(0.73, 0.025,
              "Note: Δ = |In Silico − Target| (absolute difference between simulation median and trial target)",
              ha="center", va="center", fontsize=8.4, fontstyle="italic", color="#444444")
 
-    # Save figure in high resolution
     plt.savefig(save_path, dpi=300, bbox_inches="tight")
     
-    # Save EDIT1.2 filenames (.png and .jpg)
     base_dir = os.path.dirname(save_path) or "."
     edit1_png = os.path.join(base_dir, "tempo_lung_validation_artifact_EDIT1.2.png")
     edit1_jpg = os.path.join(base_dir, "tempo_lung_validation_artifact_EDIT1.2.jpg")
     fig1_edit1_png = os.path.join(base_dir, "figure1_tempo_lung_validation_EDIT1.2.png")
     fig1_edit1_jpg = os.path.join(base_dir, "figure1_tempo_lung_validation_EDIT1.2.jpg")
     
-    fig1_v1231_png = os.path.join(base_dir, "figure1_tempo_lung_validation-version-12-31.png")
+    fig1_v1231_png = os.path.join(base_dir, "figure1_tempo_lung_validation-version-LATEST.png")
     plt.savefig(edit1_png, dpi=300, bbox_inches="tight")
     plt.savefig(edit1_jpg, dpi=300, bbox_inches="tight")
     plt.savefig(fig1_edit1_png, dpi=300, bbox_inches="tight")
     plt.savefig(fig1_edit1_jpg, dpi=300, bbox_inches="tight")
     plt.savefig(fig1_v1231_png, dpi=300, bbox_inches="tight")
     plt.close(fig)
-    print(f"Publication diagnostic figure saved successfully to: {save_path}, EDIT1, and version-12-31 targets", flush=True)
+    print(f"figure saved to: {save_path}, EDIT1, and version-LATEST targets", flush=True)
 
-    # Copy to brain artifact directory
-    for conv_id in ["29090ebc-8a97-4707-bba2-43614ffb4eb6", "4241d7e3-8e7d-4ab4-870b-e3d1cfd7629c"]:
-        b_dir = os.path.join(r"C:\Users\zhang\.gemini\antigravity-ide\brain", conv_id)
-        if os.path.exists(b_dir):
-            for f in [save_path, edit1_png, edit1_jpg, fig1_edit1_png, fig1_edit1_jpg]:
-                shutil.copy2(f, os.path.join(b_dir, os.path.basename(f)))
-            shutil.copy2(save_path, os.path.join(b_dir, "figure1_tempo_lung_validation.png"))
-            shutil.copy2(edit1_jpg, os.path.join(b_dir, "figure1_tempo_lung_validation.jpg"))
-            print(f"Artifacts copied to brain directory {conv_id}", flush=True)
+
 
 
 # =============================================================================
-# 11. MAIN EXECUTION PIPELINE
+# 11. EXECUTION 
 # =============================================================================
 
 def main():
-    """
-    Main execution pipeline for Phase 3 external in silico validation against TEMPO LUNG trial data.
-    """
+
     start_time = time.time()
     print("\n" + "="*85, flush=True)
-    print("PHASE 3 TEMPO LUNG IN SILICO EXTERNAL CLINICAL VALIDATION PIPELINE", flush=True)
-    print("Coupled Semi-Mechanistic PK/PD Model for Metronomic Oral Vinorelbine", flush=True)
+    print("TEMPO LUNG BENCHMARK", flush=True)
     print("="*85 + "\n", flush=True)
 
     horizon_weeks = 26
     horizon_hours = horizon_weeks * 168.0
 
     # Step 1: Virtual Patient Cohort Generation
-    print("Step 1: Generating N=167 Virtual Patient Cohort Mirroring TEMPO LUNG Baseline...", flush=True)
     cohort = generate_tempo_lung_cohort(n_total=167, seed=42)
     n_metro = sum(1 for p in cohort if p.arm == "Metronomic")
     n_std = sum(1 for p in cohort if p.arm == "Standard")
     print(f"  -> Generated {len(cohort)} patients ({n_metro} Metronomic, {n_std} Standard)\n", flush=True)
 
     # Step 2: Dosing Schedules
-    print("Step 2: Assigning Metronomic (50mg D1,3,5) vs Standard (60/80mg/m2) Dosing Schedules...", flush=True)
     dosing_schedules = []
     for pt in cohort:
         if pt.arm == "Metronomic":
@@ -1688,14 +1601,12 @@ def main():
         else:
             dosing_schedules.append(generate_standard_schedule(bsa=pt.bsa, horizon_weeks=horizon_weeks))
 
-    # Step 3: Vectorized High-Speed Coupled ODE Integration
-    print("Step 3: Solving Coupled 14-Compartment ODE Trajectories (Horizon = 26 Weeks / 4,368 Hours)...", flush=True)
+    # Step 3: Integration
     t0_solve = time.time()
     trajectories = solve_cohort_trajectories(cohort, dosing_schedules, horizon_hours=horizon_hours, dt=0.50)
     print(f"  -> Integrated all 167 virtual patient trajectories in {time.time() - t0_solve:.2f} s\n", flush=True)
 
     # Step 4: Endpoint Extraction
-    print("Step 4: Extracting RECIST 1.1, Myelosuppression & Composite G4PFS Endpoints...", flush=True)
     metronomic_outcomes: List[PatientSimulatedOutcome] = []
     standard_outcomes: List[PatientSimulatedOutcome] = []
 
@@ -1706,8 +1617,7 @@ def main():
         else:
             standard_outcomes.append(outcome)
 
-    # Step 5: Kaplan-Meier Survival Analysis
-    print("Step 5: Computing Kaplan-Meier PFS & G4PFS Survival Curves with Greenwood 95% CIs...", flush=True)
+    # Step 5: Survival Analysis
     t_grid_km = np.linspace(0.0, 26.0, 250)
 
     metro_pfs_times = np.array([p.progression_time_weeks for p in metronomic_outcomes])
@@ -1726,20 +1636,17 @@ def main():
     std_g4pfs_events = np.array([p.g4pfs_event for p in standard_outcomes])
     std_g4pfs_data = compute_kaplan_meier(std_g4pfs_times, std_g4pfs_events, t_grid_km)
 
-    # Step 6: Confidence Interval Validation
-    print("Step 6: Conducting Rigorous 95% Confidence Interval & Benchmark Analysis...", flush=True)
+    # Step 6: Confidence Interval
     val_results = run_confidence_interval_validation(
         metronomic_outcomes, standard_outcomes,
         metro_km_data, std_km_data,
         metro_g4pfs_data, std_g4pfs_data
     )
 
-    # Step 7: Pseudo-IPD Reconstruction
-    print("Step 7: Reconstructing TEMPO LUNG Published Pseudo-IPD...", flush=True)
+    # Step 7: Pseudo-IPD
     pseudo_ipd = reconstruct_tempo_lung_pseudo_ipd(n_metronomic=n_metro, n_standard=n_std, seed=42)
 
-    # Step 8: Multi-Panel Visualization Artifact
-    print("Step 8: Generating Publication-Grade Multi-Panel Diagnostic Visual Artifact...", flush=True)
+    # Step 8: Graph
     repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     figures_dir = os.path.join(repo_root, "figures")
     os.makedirs(figures_dir, exist_ok=True)
@@ -1758,7 +1665,7 @@ def main():
 
     # Step 9: Print Results Summary Table
     print("\n" + "="*85, flush=True)
-    print("PHASE 3 TEMPO LUNG IN SILICO TRIAL VALIDATION RESULTS SUMMARY (N=167)", flush=True)
+    print("TEMPO LUNG BENCHMARKING RESULTS", flush=True)
     print("="*85, flush=True)
     print(f"{'Endpoint':<38} | {'In Silico Prediction [95% CI]':<30} | {'TEMPO Target [95% CI]':<26} | {'Status'}", flush=True)
     print(f"{'-'*38}-|-{'-'*30}-|-{'-'*26}-|-{'-'*6}", flush=True)
@@ -1777,7 +1684,7 @@ def main():
     all_passed = all(r.criterion_passed for r in val_results)
     print(f"Overall Phase 3 External Validation Status: {'>>> SUCCESS: ALL CRITERIA PASSED <<<' if all_passed else 'REVIEW REQUIRED'}", flush=True)
 
-    # Export verified TEMPO LUNG metrics into results/results_summary.json (single source of truth)
+    # Export verified TEMPO LUNG metrics into results/results_summary.json
     import json
     results_dir = os.path.join(repo_root, "results")
     os.makedirs(results_dir, exist_ok=True)
@@ -1814,8 +1721,7 @@ def main():
     }
     with open(summary_path, "w") as f:
         json.dump(rs, f, indent=2)
-    print(f"Appended 'tempo_lung_benchmark' to {summary_path}", flush=True)
-    print(f"Total Validation Pipeline Execution Time: {time.time() - start_time:.2f} s\n", flush=True)
+    print(f"added 'tempo_lung_benchmark' to {summary_path}", flush=True)
 
 
 if __name__ == "__main__":
