@@ -25,4 +25,4 @@ revision_results.json is the report of simulation results when run expansion_ana
 
 01 thru 03 details the internal benchmarking of each subcomponent of the base 14-ODE vinorelbine only model.
 
-tempo_lung_benchmark details the benchmarking of the 14-ode baseline model against the TEMPO LUNG clinical trial.
+tempo_lung_benchmark details the benchmarking of the 14-ode baseline model against the TEMPO LUNG clinical trial. figure 1 is plotted here, while the rest of the figure sare plotted in plot_figures.
