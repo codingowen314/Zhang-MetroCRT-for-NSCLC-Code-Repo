@@ -659,13 +659,13 @@ def extract_recist_endpoints(
 def plot_validation_diagnostics(
     sim_data: Dict[str, Any],
     results: EfficacyValidationResults,
-    save_path: str = "pd_efficacy_submodel_validation_diagnostics.png",
+    save_path: str = "pd_efficacy_submodel_diagnostics.png",
     show_plot: bool = False,
 ) -> plt.Figure:
     """
       1. Top-Left: Individual virtual patient tumor diameter trajectories (spaghetti plot)
       2. Top-Right: Waterfall plot of best tumor shrinkage from baseline
-      3. Bottom-Left: Kaplan-Meier Progression-Free Survival (PFS) probability curve
+      3. Bottom-Left: Kaplan-Meier PFS curve
       4. Bottom-Right: Forest plot benchmark comparing Model Outputs vs. Barlesi aka TEMPO LUNG trial targets & 95% CIs
 
     Parameters:
@@ -693,7 +693,7 @@ def plot_validation_diagnostics(
 
     fig, axes = plt.subplots(2, 2, figsize=(16, 11), constrained_layout=True)
     fig.suptitle(
-        "PD Efficacy Sub-Model Clinical Validation: Virtual Cohort (N=30) vs. Barlesi Phase Ia/Ib RCT",
+        "PD Efficacy Sub-Model Benchmark: Virtual Cohort (N=30) vs. TEMPO LUNG",
         fontweight="bold",
         fontsize=15,
     )
@@ -717,7 +717,7 @@ def plot_validation_diagnostics(
     ax_spag.plot([], [], color=color_sd, lw=2.0, label=f"Stable Disease (SD, n={results.sd_count})")
     ax_spag.plot([], [], color=color_pd, lw=2.0, label=f"Progressive Disease (PD, n={results.pd_count})")
 
-    ax_spag.set_title("1. Virtual Patient Tumor Diameter Trajectories (N=30)", fontweight="bold")
+    ax_spag.set_title("1. Virtual Cohort (N=30) Tumor Sizes", fontweight="bold")
     ax_spag.set_xlabel("Time on OVTP Regimen (weeks)")
     ax_spag.set_ylabel("Sum of Longest Diameters (mm)")
     ax_spag.set_xlim(0, 26)
@@ -739,7 +739,7 @@ def plot_validation_diagnostics(
     ax_water.axhline(-30.0, color="#388E3C", linestyle="--", lw=1.5, label="RECIST PR Threshold (-30%)")
     ax_water.axhline(0.0, color="#424242", linestyle="-", lw=1.0)
 
-    ax_water.set_title(r"2. Best Percentage Tumor Change from Baseline (Waterfall Plot)", fontweight="bold")
+    ax_water.set_title(r"2. Waterfall Plot", fontweight="bold")
     ax_water.set_xlabel("Virtual Patient Rank")
     ax_water.set_ylabel("Change in Target Lesions (%)")
     ax_water.set_xlim(-0.8, N - 0.2)
@@ -768,7 +768,7 @@ def plot_validation_diagnostics(
     # Shaded band for Barlesi reported 95% CI [6.0, 16.9] weeks
     ax_km.axvspan(6.0, 16.9, color="#BBDEFB", alpha=0.35, label="Barlesi RCT 95% CI Range [6.0, 16.9] wks")
 
-    ax_km.set_title("3. Kaplan-Meier Progression-Free Survival (PFS)", fontweight="bold")
+    ax_km.set_title("3. Kaplan-Meier PFS", fontweight="bold")
     ax_km.set_xlabel("Time (weeks)")
     ax_km.set_ylabel("Progression-Free Probability")
     ax_km.set_xlim(0, 26)
@@ -810,7 +810,7 @@ def plot_validation_diagnostics(
         capsize=6,
         capthick=1.5,
         markersize=8,
-        label="Barlesi Phase Ia/Ib RCT [Cite 14]",
+        label="TEMPO LUNG trial",
     )
 
     # Plot Simulated Virtual Cohort
@@ -853,7 +853,7 @@ def plot_validation_diagnostics(
 
     ax_forest.set_yticks(y_pos)
     ax_forest.set_yticklabels(endpoints, fontweight="bold")
-    ax_forest.set_title("4. Efficacy Endpoint Verification vs. RCT Targets", fontweight="bold")
+    ax_forest.set_title("4. Efficacy Endpoint vs. Trial Targets", fontweight="bold")
     ax_forest.set_xlabel("Value (weeks for PFS / % for DCR & ORR)")
     ax_forest.set_xlim(-5, 105)
     ax_forest.grid(True, linestyle="--", alpha=0.5)
